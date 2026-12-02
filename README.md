@@ -1,0 +1,241 @@
+# opencode-ios-simulator
+
+A Claude-style Simulator pane for OpenCode Desktop, for iOS simulators and Android emulators. The device sits beside the session, you can tap and drag it directly, and the agent drives the same device through the `ios_simulator` and `android_emulator` tools.
+
+![iOS Simulator pane and Add simulator dialog in OpenCode Desktop](docs/screenshots/preview.png)
+
+*Preview with illustrative data.*
+
+## What it does
+
+- **Live device pane** in the session's side region, with a platform-grouped device picker, an Add simulator dialog for iOS and Android, attach/detach, navigation buttons, and screen-size readout. iOS uses an H.264 frame stream decoded with WebCodecs. Android mirrors scrcpy H.264 first, then screenrecord H.264, then the gRPC PNG stream, all decoded to a canvas.
+- **Shared control**: a click or drag in the pane becomes a real tap or drag on the device. iOS touches go through Claude's coalesced touch stream; Android touches go through the emulator's `streamInputEvent` gRPC call. The agent uses the same attached device.
+- **Agent tools** with attach, list, screenshot, accessibility inspection, tap, swipe, type, hardware buttons, named keys, rotation, appearance/keyboard/clipboard control, sampled touch paths, launch/build, logs/crash reports, flow capture, and an lldb debugger.
+- **iPhone Duo** support: folds, lit-screen screenshots, per-display taps and swipes on both the cover and inner screens, and fold-following recording.
+- **Auto-open**: when the agent starts using a device, the pane opens beside that session.
+- **Busy state**: the pane shows `Agent is using this device` while a tool call is running, and agent actions are serialized so the two of you don't fight over the same tap.
+
+## Requirements
+
+- macOS with Xcode and an installed iOS simulator runtime for iOS.
+- [AXe](https://github.com/cameroncooke/AXe) for iOS real touch input, the accessibility tree, and fast screenshots:
+
+  ```sh
+  brew install cameroncooke/axe/axe
+  ```
+
+  AXe is a separate GPL-3.0 tool; this plugin invokes it and does not bundle it.
+- Android Studio and the Android SDK, with `adb`, `emulator`, `avdmanager`, and `sdkmanager` under `ANDROID_HOME`, `ANDROID_SDK_ROOT`, or `~/Library/Android/sdk`, for Android emulators. The pane lists existing AVDs and can create one from an installed system image in its Add simulator dialog; Android Studio and `android_emulator { action: "create_avd" }` still work. The scrcpy 4.0 device server is vendored under `vendor/scrcpy/` (Apache-2.0), so scrcpy does not need to be installed with Homebrew.
+- OpenCode Desktop 2.3.2 or a compatible newer version. The GUI plugin API is experimental.
+
+Android emulators must expose a token-authenticated gRPC port. The pane launches stopped AVDs with `-grpc-use-token` so the gRPC port is local and token-authenticated. An emulator started outside the pane can be attached only when it has valid gRPC discovery metadata; otherwise the pane tells you to restart it and never kills it automatically.
+
+## Install
+
+### From GitHub
+
+Add the plugin to `~/.config/opencode/opencode.jsonc`:
+
+```jsonc
+{
+  "plugins": ["github:Jerit3787/opencode-ios-simulator"]
+}
+```
+
+OpenCode installs the package and its dependencies on reload. The server entry
+is TypeScript; the desktop GUI entry is the committed
+`dist/gui-experimental.cjs`, so there is no build step for normal use. The
+native HID and frame-stream helpers build automatically on the first attach
+(requires Xcode's Swift toolchain and AXe).
+
+### Local development
+
+```sh
+git clone https://github.com/Jerit3787/opencode-ios-simulator.git
+cd opencode-ios-simulator
+npm install
+npm run check
+```
+
+Point `plugins` at the checkout's absolute path while developing. Run
+`npm run build` (or `npm run watch`) after changing the GUI source.
+`npm run build:hid` builds the native helpers up front.
+
+## Using the pane
+
+| Action | What it does |
+| --- | --- |
+| Click the screen | Tap at that point |
+| Drag on the screen | Swipe from start to end |
+| **Home** / **Lock** | Press the hardware button (iOS) |
+| **Home** / **Back** / **Recents** | Android navigation |
+| **Rotate** | Rotate the device (iPhone Duo and physical devices only) |
+| **Shut down** | Power off the attached device |
+| Device menu | Attach a device, boot a stopped AVD/simulator, or switch platforms |
+| **Add simulator** | Create an iOS simulator or Android AVD from an installed runtime/image; it boots in the background and attaches when ready |
+| **On-screen keyboard** | Hidden by default on attach so focusing a field does not resize the app between the AI’s screenshot and its next tap; `set_keyboard show` restores it |
+| **Detach** | Stop streaming and release the device without shutting it down |
+
+![The live Simulator pane attached to an iPhone](docs/panel.png)
+
+*The real pane, dark theme.*
+
+The device is a Mac resource, so the pane and every OpenCode location share one attached device. Switching platforms detaches the previous device but leaves it running.
+
+### Speed
+
+Android booting is the slow part. The pane leaves quick-boot snapshots enabled: the first launch is a cold boot, a graceful shutdown saves `default_boot`, and later launches restore it. Measured on `planner_phone`: cold attach ~27 s, snapshot attach ~7 s. The snapshot uses about 1.7 GB on disk.
+
+Detaching leaves the emulator running, so the next attach is sub-second. Only **Shut down** stops it.
+
+Android video is H.264 when possible. The pane tries scrcpy first, then `screenrecord`, then PNG. Both video backends are change-driven and reuse the same WebCodecs player.
+
+Measured on `planner_phone` during a 1.2 s swipe:
+
+| Backend | Width | FPS | Average frame |
+| --- | --- | --- | --- |
+| scrcpy H.264 | 540 px | ~52 | 6 KB |
+| screenrecord H.264 | 540 px | ~47 | 7 KB |
+| PNG (fallback) | 540 px | ~7 | 158 KB |
+
+scrcpy 4.0 is deterministic and vendored, so there is no separate install step. If scrcpy cannot start, `screenrecord` runs automatically and restarts every ~170 seconds; if both fail, the existing PNG path keeps the pane usable. The active backend appears as `Video:` in the `android_emulator` status and in the pane state.
+
+## Stream settings
+
+Open **Settings › Simulator** to change iOS and Android stream quality. iOS resolution ranges from 25% to 100% and bitrate from 2 to 12 Mbps. Android mirror width is 360, 540, 720, or 1080 px; height follows the emulator display. The shared video bitrate also applies to Android H.264. The values persist across sessions and devices, and changing one restarts the live stream in any open pane. **Reset** in each section returns that platform to its defaults. The pane's **View** menu also links to this page.
+
+## The agent tools
+
+The server registers `ios_simulator`, `android_emulator`, and `ios_debugger`. The two simulator tools are platform-scoped: `ios_simulator` lists only iOS rows and redirects you to `android_emulator` when an Android AVD is attached (and vice versa).
+
+`ios_simulator` actions:
+
+| Action | Purpose |
+| --- | --- |
+| `status` | Attached device, screen size, AXe status |
+| `list` | Available simulators and their state |
+| `attach` / `boot` | Attach to a device, booting it if needed |
+| `detach` / `shutdown` | Release or shut down a device |
+| `screenshot` | Return a PNG the model can see, plus point and pixel sizes |
+| `describe` | Accessibility rows with refs (`mode: "agent"`) or the full tree (`mode: "tree"`) |
+| `tap` | Point (`x`, `y`), accessibility `label` / `id` / `ref`, optional hold |
+| `swipe` | Start and end points, optional duration |
+| `type` / `text` | Type into the focused field |
+| `button` | `home`, `lock`, `siri`, `side-button`, `apple-pay` |
+| `key` | Send a HID keycode |
+| `press_key` | Named keys and edit commands (`return`, arrows, `select_all`, `copy`, `undo`, …), repeated `count` times |
+| `read_screen` (flag) | On tap/swipe/type/button/press_key, append the stabilized accessibility tree instead of making a separate describe call |
+| `rotate` | Quarter turn left or right |
+| `set_appearance` / `appearance` | Switch or read light/dark mode |
+| `set_keyboard` | Show or hide the on-screen keyboard |
+| `set_clipboard` / `clipboard` | Write or read the simulator clipboard |
+| `touch_path` / `touch2_path` | Single- or two-finger sampled drags and pinches |
+| `flow_capture` | Save a numbered screenshot step and `flow.md` to a Desktop flow folder |
+| `previews_page` | Pack Xcode `RenderPreview` PNG+JSON files into a self-contained `index.html` and return its path |
+| `set_posture` / `posture` | Move or read an iPhone Duo hinge (`closed`, `open`, `half_open` + `angle`); moves are swept to avoid a stuck screen |
+| `open_url` | Open a URL or deep link |
+| `build` / `build_status` | `build` starts headless `xcodebuild` and returns a build id immediately; `build_status` waits up to 20 s and reports progress, errors, and the built `.app` path |
+| `launch` / `install` | `launch` with a `.app` path installs and launches in one step; the bundle ID is read from `Info.plist` when omitted; `wait_for_debugger` holds the app for `ios_debugger attach` and terminates it after 90 s with no debugger |
+| `logs` / `read` | Read recent app logs (`tail`, `since`, `level`, `filter`) |
+| `crash_report` | Newest matching `.ips` crash report and the crashed thread's backtrace |
+
+`android_emulator` actions:
+
+| Action | Purpose |
+| --- | --- |
+| `status` | Attached AVD, display pixels, adb/emulator status |
+| `list` | Available AVDs and their running state |
+| `attach` / `boot` | Attach to an AVD, launching it if needed |
+| `detach` / `shutdown` | Release or shut down the emulator |
+| `screenshot` | Return a PNG plus display-pixel sizes |
+| `describe` / `inspect` | Accessibility rows with refs (`mode: "agent"`) or every node (`mode: "tree"`) |
+| `tap` | Display pixels, or a `ref` from the latest describe |
+| `swipe` | Display pixels by default; `unit: "percent"` for fractions |
+| `type` / `text` | Type into the focused field |
+| `button` | `home`, `back`, `recents` |
+| `key` | Named keys such as `enter`, `tab`, `escape`, `backspace`, `delete`, arrows, media, and volume, or a raw 1–999 `keycode` |
+| `press_key` | Named keys and edit commands (`return`, arrows, `select_all`, `copy`, `undo`, …), repeated `count` times |
+| `read_screen` (flag) | On tap/swipe/type/button/press_key, append the stabilized accessibility tree instead of making a separate describe call |
+| `rotate` | `left` or `right`; the mirror restarts at the new orientation |
+| `set_appearance` / `appearance` | Switch or read light/dark mode |
+| `set_keyboard` | Show or hide the IME when a text field has focus |
+| `airplane_mode` | Turn the emulator's airplane mode `on` or `off` |
+| `touch_path` / `touch2_path` | Sampled single- or two-finger drags in display pixels |
+| `set_clipboard` / `clipboard` | Write or read the emulator clipboard |
+| `previews_page` | Pack rendered Compose preview PNGs into a self-contained `index.html` |
+| `open_url` / `launch` / `install` | Deep links, package names, and APKs |
+| `logs` / `read` | Recent logcat (`tail`, `since`, `level`, `filter`), defaulting to the launched app |
+| `crash_report` | Newest `FATAL EXCEPTION` block for the launched app |
+| `setup` | SDK/gRPC status, installed images, AVDs, and create instructions |
+| `list_system_images` | Installed `system-images;…` package ids |
+| `list_device_profiles` | `avdmanager` device profile ids and names |
+| `create_avd` | Create an AVD from an installed image (`name`, `image`, `device`, optional `sdcard`) |
+
+`ios_debugger` actions:
+
+| Action | Purpose |
+| --- | --- |
+| `attach` | Start an lldb session on the launched app, or one named by `bundle_id` or `pid` |
+| `detach` | Release the app and leave it running |
+| `pause` / `continue` | Stop the app now, or resume it |
+| `wait_for_stop` | Wait for a crash, signal, exception, or breakpoint (`timeout_ms`, max 30 s) |
+| `backtrace` | Backtrace of the stopped thread, a chosen `thread_id`, or `all_threads` |
+| `variables` | Locals of a stopped frame (`thread_id`, `frame_index`) |
+| `status` | Session state and recent lldb output |
+| `breakpoint_set` / `breakpoint_set_conditional` | Break at `file`+`line` or `symbol`; conditional breakpoints run `condition` inside the app |
+| `breakpoint_list` / `breakpoint_delete` | List or remove a breakpoint by id |
+
+Coordinates are device points for iOS and display pixels for Android by default. A typical agent loop is:
+
+```text
+status -> attach -> build -> build_status (until the .app path arrives) -> launch -> screenshot -> tap -> screenshot -> logs
+```
+
+## Simulator controls
+
+The Simulator pane follows the same compact workflow as Claude's iOS Simulator:
+
+- The device picker groups **Booted** and **Available (will boot)** devices,
+  shows the runtime beside each name, checks the attached device, and keeps
+  Add simulator, Detach, Shut down, and Refresh at the bottom.
+- **Add simulator** opens a pane with an iOS/Android switch. iOS lists
+  available runtimes and their supported device types (including the Duo
+  runtime); Android lists installed system images and device profiles. Choices
+  load per selected platform on every open, and installed Android images are
+  read from the
+  SDK directory instead of the slow `sdkmanager --list_installed`. Adding
+  creates the device with `simctl`/`avdmanager` and starts booting it in the
+  background, so the dialog returns immediately; the pane attaches it when the
+  boot finishes.
+- **Device** menu: Appearance (Light/Dark), Keyboard (software/hardware),
+  Add photos, videos, or files, Slow animations, and Status bar
+  (Live / 9:41 / 9:41 full signal and battery).
+- The frame's power and volume pills are clickable. Power toggles the lock
+  button; volume sends Consumer-page volume up/down over the modern dtuhid
+  service (iOS 26+ / Xcode 27). Rotation works on every iOS simulator, not
+  just the iPhone Duo.
+- **Edit** menu: Undo, Redo, Cut, Copy, Paste, Delete, Select all, clipboard
+  transfer, and a persisted "Use Mac clipboard when pasting" toggle.
+
+Keyboard and slow animations use CoreSimulator's native controls through the
+bundled HID helper. If the helper cannot build or the runtime lacks the
+selectors, the action reports the error instead of silently doing nothing.
+
+## Development
+
+```sh
+npm run typecheck
+npm test
+npm run build
+npm run build:hid
+```
+
+The server part lives in `src/index.ts`; the simulator wrappers are `src/simctl.ts` and `src/axe.ts`; the GUI is `src/gui.tsx` and `src/panel.tsx`; the shared RPC contract is `src/rpc.ts`. Android support is under `src/android/`: `adb.ts`, `discovery.ts`, `proto.ts`, `grpc.ts`, `stream.ts`, `manager.ts`, `runtime.ts`, `h264.ts`, `scrcpy-protocol.ts`, `scrcpy.ts`, `screenrecord.ts`, and `video-child.ts`, with the H.264 canvas in `src/android-video-view.tsx`, the PNG canvas in `src/android-view.tsx`, and the tool in `src/android-tool.ts`.
+
+On an iPhone Duo, taps and swipes are delivered to the active panel's own simulator touchscreen, screenshots follow the lit panel, and the live pane preview follows the lit panel through a direct VideoToolbox H.264 stream from its IOSurface (about 58-60 fps). The fragmented-MP4 fallback used by renderers without WebCodecs follows the same panel; ffmpeg is only needed for that fallback.
+
+The iOS screen path follows Claude's simulator pane: `native/stream-helper.swift` streams H.264 whole-NAL access units as length-prefixed frames, `src/stream.ts` serves them on a loopback endpoint, and `src/player.ts` decodes with WebCodecs and paints the newest frame directly onto a canvas. `src/annexb.ts` parses the frames and derives the `avc1.*` codec string from the SPS; an fMP4 `<video>` endpoint remains as a fallback when WebCodecs is unavailable.
+
+The Android video path starts scrcpy 4.0 with the vendored server and frame metadata, or `adb exec-out screenrecord --output-format=h264`. Both produce Annex-B access units, which are fanned out through the same token-gated localhost HTTP stream and decoded by `H264CanvasPlayer` in `src/android-video-view.tsx`. The manager falls back to the gRPC PNG stream and `createImageBitmap` in `src/android-view.tsx` if both video backends fail. Android input uses the same coalesced `TouchStream` and the emulator's `streamInputEvent` gRPC call. The emulator is launched headless with `-grpc-use-token`; the discovery file's token stays in the server process.
+
+Simulators and emulators are only available on the Mac that runs the OpenCode server. Remote and SSH sessions cannot reach the local devices.

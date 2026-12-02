@@ -1,0 +1,62 @@
+{
+  "name": "opencode-ios-simulator",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Claude-style iOS Simulator pane for OpenCode Desktop, shared by you and the agent.",
+  "author": "Danish Hakim",
+  "license": "MIT",
+  "keywords": [
+    "opencode",
+    "plugin",
+    "ios",
+    "simulator",
+    "android",
+    "emulator",
+    "claude",
+    "desktop",
+    "xcode",
+    "axe"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./rpc": "./src/rpc.ts",
+    "./gui-experimental": "./dist/gui-experimental.cjs"
+  },
+  "files": [
+    "src",
+    "dist",
+    "docs",
+    "vendor",
+    "native",
+    "scripts",
+    "bin"
+  ],
+  "scripts": {
+    "build": "vite build",
+    "build:hid": "node scripts/build-hid.mjs",
+    "watch": "vite build --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm test && npm run build"
+  },
+  "dependencies": {
+    "@opencode/plugin": "2.3.2",
+    "effect": "4.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "solid-js": "^1.9.0",
+    "typescript": "^5.7.0",
+    "vite": "^7.0.0",
+    "vite-plugin-solid": "^2.11.0",
+    "vitest": "^5.0.5"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Jerit3787/opencode-ios-simulator.git"
+  },
+  "homepage": "https://github.com/Jerit3787/opencode-ios-simulator#readme",
+  "bugs": {
+    "url": "https://github.com/Jerit3787/opencode-ios-simulator/issues"
+  }
+}

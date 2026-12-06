@@ -1,0 +1,16 @@
+[package]
+name = "opencode-sim-native"
+description = "Multi-call native helper for the OpenCode simulator plugin"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "opencode-sim-native"
+path = "src/main.rs"
+
+[dependencies]
+serde_json.workspace = true
+sim-protocol = { path = "../sim-protocol" }

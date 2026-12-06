@@ -12,13 +12,30 @@ pub struct Hello {
     pub scrcpy: Vec<String>,
 }
 
+/// Report the protocol name rather than Rust's `macos` constant.
+fn platform_name() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "darwin"
+    } else {
+        std::env::consts::OS
+    }
+}
+
+/// Use the architecture names the TypeScript resolver expects.
+fn arch_name() -> &'static str {
+    match std::env::consts::ARCH {
+        "aarch64" => "arm64",
+        other => other,
+    }
+}
+
 impl Hello {
     pub fn new(version: impl Into<String>, commit: impl Into<String>) -> Self {
         Self {
             version: version.into(),
             commit: commit.into(),
-            platform: std::env::consts::OS.to_owned(),
-            arch: std::env::consts::ARCH.to_owned(),
+            platform: platform_name().to_owned(),
+            arch: arch_name().to_owned(),
             features: crate::default_hid_features(),
             scrcpy: Vec::new(),
         }
@@ -66,8 +83,22 @@ mod tests {
         assert_eq!(value["minProtocol"], json!(crate::MIN_PROTOCOL_VERSION));
         assert_eq!(value["version"], json!("0.1.0"));
         assert_eq!(value["commit"], json!("abc123"));
-        assert_eq!(value["platform"], json!(std::env::consts::OS));
-        assert_eq!(value["arch"], json!(std::env::consts::ARCH));
+        assert_eq!(
+            value["platform"],
+            json!(if cfg!(target_os = "macos") {
+                "darwin"
+            } else {
+                std::env::consts::OS
+            })
+        );
+        assert_eq!(
+            value["arch"],
+            json!(if cfg!(target_arch = "aarch64") {
+                "arm64"
+            } else {
+                std::env::consts::ARCH
+            })
+        );
         assert_eq!(value["scrcpy"], json!(["4.0"]));
         assert!(
             value["features"]

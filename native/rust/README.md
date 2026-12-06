@@ -35,7 +35,8 @@ Implemented so far:
 
 - `sim-protocol`, `sim-cli` — protocol, handshake, and `selftest`.
 - `sim-xpc`, `sim-core`, `sim-hid` — CoreSimulator/DTUHID input. Live-verified
-  through the real TypeScript HID client on a throwaway iPhone simulator.
+  through the real TypeScript HID client on a throwaway iPhone simulator, both
+  as the standalone `ios-sim-hid` and as `opencode-sim-native hid`.
 - `sim-android` — scrcpy 5.0.1 session and demux, with fake-adb integration
   tests and a live `planner_phone_17` run (49 frames, clean cleanup).
 

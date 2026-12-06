@@ -216,7 +216,9 @@ user-facing setting until the packaging phase.
   orientation, and every HID op. The real TypeScript `HidHelper` drove the Rust
   binary through touch, swipe, buttons, volume, keys, orientation, keyboard,
   and slow animations on a throwaway iPhone 17 Pro, then disposed cleanly. The
-  Swift helper remains the default; `IOS_SIM_HID_BIN` selects Rust.
+  multi-call `opencode-sim-native hid` passed the same live client test with
+  `IOS_SIM_HID_ARGS=hid`. The Swift helper remains the default;
+  `IOS_SIM_HID_BIN` selects Rust.
 - **Phase 5 — build pipeline started.** `scripts/build-rust.mjs` builds the
   host products or a universal `arm64 + x86_64` set, ad-hoc signs them, and the
   macOS CI workflow runs fmt, clippy, workspace tests, and the universal build.

@@ -39,8 +39,11 @@
   `IOS_SIM_HID_BIN`; the Swift helper remains the default.
 - Added the Rust accessibility helper (`ios-sim-ax`): 64 tests, AXe-matching
   243/243 Home and 136/136 General trees, ref/label taps, US-ASCII typing,
-  screenshots, and a 16/16 JSONL serve check. TypeScript still uses AXe until
-  the Rust backend is wired behind a fallback flag.
+  screenshots, and a 16/16 JSONL serve check. `IOS_SIM_AX_BIN` opts the
+  TypeScript manager into it; AXe remains the default and fallback.
+- Fixed a long tap stall in the Rust accessibility helper: replacement-capture
+  settling is now capped at 15 seconds instead of retrying for minutes when an
+  app launch never produces a stable tree.
 - Fixed slow animations. The installed CoreSimulator runtime ignores the
   helper's string-based `setCADebugOption:` call, so the toggle was a silent
   no-op. It now writes the guest UIKit default and posts its Darwin

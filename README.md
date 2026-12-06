@@ -257,13 +257,14 @@ cargo build --manifest-path native/rust/Cargo.toml -p sim-hid
 IOS_SIM_HID_BIN="$PWD/native/rust/target/debug/ios-sim-hid" npm test
 ```
 
-`IOS_SIM_HID_BIN` and `IOS_SIM_SCRCPY_BIN` opt into the Rust HID and scrcpy sidecars; the Swift and Java paths remain the defaults until each slice has a full release cycle of live use. To use the single multi-call binary instead of the standalone HID helper, set `IOS_SIM_HID_ARGS=hid`:
+`IOS_SIM_HID_BIN`, `IOS_SIM_SCRCPY_BIN`, and `IOS_SIM_AX_BIN` opt into the Rust HID, scrcpy, and accessibility sidecars; the Swift, Java, and AXe paths remain the defaults until each slice has a full release cycle of live use. The Rust accessibility backend currently covers the native tree, ref/label taps, US-ASCII typing, and screenshots; AXe remains the fallback for web content, Duo, non-US layouts, and gestures. To use the single multi-call binary instead of the standalone HID helper, set `IOS_SIM_HID_ARGS=hid`:
 
 ```sh
 IOS_SIM_HID_BIN="$PWD/native/rust/target/universal/release/opencode-sim-native" \
 IOS_SIM_HID_ARGS=hid
 IOS_SIM_SCRCPY_BIN="$PWD/native/rust/target/universal/release/opencode-sim-native" \
 IOS_SIM_SCRCPY_ARGS="android scrcpy"
+IOS_SIM_AX_BIN="$PWD/native/rust/target/universal/release/ios-sim-ax"
 ```
 
 On an iPhone Duo, taps and swipes are delivered to the active panel's own simulator touchscreen, screenshots follow the lit panel, and the live pane preview follows the lit panel through a direct VideoToolbox H.264 stream from its IOSurface (about 58-60 fps). The fragmented-MP4 fallback used by renderers without WebCodecs follows the same panel; ffmpeg is only needed for that fallback.

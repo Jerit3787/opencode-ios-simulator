@@ -170,7 +170,7 @@ frames and cleans up the server, forward, and child process on stop/crash.
 | Feature | Rust path | Fallback | Switch |
 | --- | --- | --- | --- |
 | HID | `ios-sim-hid` / `opencode-sim-native hid` | `bin/ios-sim-hid` (Swift) | `IOS_SIM_HID_BIN` + `IOS_SIM_HID_ARGS` |
-| Accessibility | `opencode-sim-native accessibility` | AXe CLI / AxeServe | `IOS_SIM_AX_BACKEND` |
+| Accessibility | `ios-sim-ax serve --stdio` | AXe CLI / AxeServe | `IOS_SIM_AX_BIN` |
 | Stream | `opencode-sim-native stream` | `bin/ios-sim-stream` | `IOS_SIM_STREAM_BIN` |
 | Duo screen | `opencode-sim-native duo-screen` | `bin/duo-screen-helper` | `IOS_SIM_DUO_SCREEN_BIN` |
 | Duo touch | Rust iOS-sim binary | `bin/duo-touch-helper` | `IOS_SIM_DUO_TOUCH_BIN` |
@@ -225,8 +225,10 @@ user-facing setting until the packaging phase.
   taps, US-ASCII typing, screenshots, and the JSONL serve protocol. On a
   throwaway iPhone 17 Pro it matched AXe at 243/243 Home nodes and 136/136
   General nodes, opened Settings from a Home ref, typed into the Settings
-  search field, and passed 16/16 serve checks. The TypeScript manager still
-  uses AXe until the Rust backend is wired behind a fallback flag.
+  search field, and passed 16/16 serve checks. The TypeScript manager now has
+  a `RustAx` client and a canary backend behind `IOS_SIM_AX_BIN`; AXe remains
+  the default and the fallback. A live manager test passed describe → ref tap
+  through the real client.
 - **Phase 5 — build pipeline started.** `scripts/build-rust.mjs` builds the
   host products or a universal `arm64 + x86_64` set, ad-hoc signs them, and the
   macOS CI workflow runs fmt, clippy, workspace tests, and the universal build.

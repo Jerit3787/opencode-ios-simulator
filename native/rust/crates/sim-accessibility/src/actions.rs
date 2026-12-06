@@ -17,6 +17,12 @@ use crate::model::AxTree;
 use crate::snapshot::{SnapshotStore, find_target};
 use crate::typing::{text_to_events, validate_text_size};
 
+/// A replacement capture is a UI hint, not an operation that may block for
+/// minutes. A cold app launch can make one capture take several seconds; cap
+/// the whole settle loop so a tap/type request returns promptly even when the
+/// guest never produces a stable screen.
+const REPLACEMENT_BUDGET: Duration = Duration::from_secs(15);
+
 pub trait CaptureSource {
     fn capture(&mut self) -> Result<(AxTree, DisplayContext), AxError>;
 }
@@ -302,12 +308,19 @@ impl<S: CaptureSource, I: InputBackend> Session<S, I> {
         let mut last: Option<(AxTree, DisplayContext, bool)> = None;
         let mut previous_hash: Option<String> = None;
         let mut stable_count = 0_u8;
+        let deadline = Instant::now() + REPLACEMENT_BUDGET;
         for attempt in 0..25 {
+            if Instant::now() >= deadline {
+                break;
+            }
             sleep(if attempt == 0 {
                 Duration::from_millis(delay_ms)
             } else {
                 Duration::from_millis(200)
             });
+            if Instant::now() >= deadline {
+                break;
+            }
             if let Ok((tree, display)) = self.source.capture() {
                 let hash = tree.screen_hash();
                 let substantial = tree.nodes.len() > 2

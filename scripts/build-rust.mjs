@@ -7,8 +7,8 @@ import { fileURLToPath } from "node:url"
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 const manifest = join(root, "native", "rust", "Cargo.toml")
 const targetRoot = join(root, "native", "rust", "target")
-const products = ["ios-sim-hid", "sim-android-scrcpy", "opencode-sim-native"]
-const packages = ["sim-hid", "sim-android", "opencode-sim-native"]
+const products = ["ios-sim-hid", "sim-android-scrcpy", "opencode-sim-native", "ios-sim-ax"]
+const packages = ["sim-hid", "sim-android", "opencode-sim-native", "sim-accessibility"]
 
 const args = new Set(process.argv.slice(2))
 const universal = args.has("--universal")
@@ -97,4 +97,5 @@ console.log(`  IOS_SIM_HID_BIN="${outputs[0]}"`)
 console.log(`  or IOS_SIM_HID_BIN="${outputs[2]}" IOS_SIM_HID_ARGS=hid`)
 console.log(`  IOS_SIM_SCRCPY_BIN="${outputs[1]}"`)
 console.log(`  or IOS_SIM_SCRCPY_BIN="${outputs[2]}" IOS_SIM_SCRCPY_ARGS="android scrcpy"`)
+console.log(`  IOS_SIM_AX_BIN="${outputs[3]}"`)
 console.log(`  opencode-sim-native: ${outputs[2]}`)

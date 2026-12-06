@@ -41,8 +41,8 @@ Implemented so far:
   tests and a live `planner_phone_17` run (49 frames, clean cleanup).
 - `sim-accessibility` — private AX tree, snapshots/refs, ref/label taps,
   US-ASCII typing, screenshots, and the JSONL serve protocol. Live-verified
-  against AXe on a throwaway iPhone simulator (64 tests). TypeScript still
-  uses AXe until the backend is wired.
+  against AXe on a throwaway iPhone simulator (64 tests). The TypeScript
+  manager can use it through `IOS_SIM_AX_BIN`; AXe remains the default.
 
 `sim-stream` and `sim-duo` are still pending. The legacy Swift, AXe, and Java
 paths remain the defaults until each Rust feature has a full release cycle of

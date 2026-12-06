@@ -12,6 +12,12 @@ import {
   axeType,
   type AxeStatus,
 } from "./axe"
+import {
+  RustAx,
+  RustAxError,
+  rustAxBinary,
+  rustAxFallbackEligible,
+} from "./rust-ax"
 import { AndroidManager } from "./android/manager"
 import type {
   AndroidAvd,
@@ -266,6 +272,9 @@ export class SimulatorManager {
   private queue: Promise<unknown> = Promise.resolve()
   private disposed = false
   private snapshotID?: string
+  private snapshotBackend?: "axe" | "rust"
+  private rustAx?: RustAx
+  private rustAxReady?: Promise<boolean>
   private slowAnimationsEnabled = false
   private builds?: BuildManager
   private androidLaunchedPackage?: string
@@ -318,6 +327,9 @@ export class SimulatorManager {
     this.touchUdid = undefined
     this.serve?.dispose()
     this.serve = undefined
+    this.rustAx?.dispose()
+    this.rustAx = undefined
+    this.rustAxReady = undefined
     this.hid?.dispose()
     this.hid = undefined
     this.stream?.dispose()
@@ -712,8 +724,51 @@ export class SimulatorManager {
     return defaultDisplayFor(device.name)
   }
 
+  private ensureRustAx(): RustAx | undefined {
+    if (!this.attached) return undefined
+    if (
+      this.rustAx &&
+      !this.rustAx.closed &&
+      this.rustAx.udid === this.attached.device.udid
+    ) {
+      return this.rustAx
+    }
+    const binary = rustAxBinary()
+    if (!binary) {
+      this.rustAx?.dispose()
+      this.rustAx = undefined
+      this.rustAxReady = undefined
+      return undefined
+    }
+    this.rustAx?.dispose()
+    this.rustAx = undefined
+    const client = new RustAx(this.attached.device.udid, binary)
+    this.rustAx = client
+    this.rustAxReady = client.ready().then(
+      () => true,
+      () => {
+        client.dispose()
+        if (this.rustAx === client) {
+          this.rustAx = undefined
+          this.rustAxReady = undefined
+        }
+        return false
+      },
+    )
+    return client
+  }
+
+  private async readyRustAx(): Promise<RustAx | undefined> {
+    const client = this.rustAx
+    if (!client) return undefined
+    const ready = this.rustAxReady ? await this.rustAxReady : true
+    return ready && this.rustAx === client && !client.closed ? client : undefined
+  }
+
   private async ensureServeQuiet(): Promise<void> {
-    if (!this.attached || !this.axe.installed) return
+    if (!this.attached) return
+    if (this.rustAx) return
+    if (!this.axe.installed) return
     if (this.serve && !this.serve.closed && this.serve.udid === this.attached.device.udid) return
     this.serve?.dispose()
     this.serve = new AxeServe(this.attached.device.udid)
@@ -834,6 +889,7 @@ export class SimulatorManager {
         this.attached.device.udid,
         turnsForDisplay(this.attached.display),
       )
+      this.ensureRustAx()
       await this.ensureServeQuiet()
       await this.applyDefaultKeyboard(await this.ensureHid())
       if (isDuoDevice(this.attached.device)) {
@@ -888,7 +944,9 @@ export class SimulatorManager {
     this.duoScreen = undefined
     this.streamEpoch = Date.now()
     this.snapshotID = undefined
+    this.snapshotBackend = undefined
     this.error = undefined
+    this.ensureRustAx()
     await this.ensureServeQuiet()
     await this.applyDefaultKeyboard(await this.ensureHid())
     this.attached.display = await this.displayFor(device)
@@ -914,6 +972,8 @@ export class SimulatorManager {
     this.touchUdid = undefined
     this.serve?.dispose()
     this.serve = undefined
+    this.rustAx?.dispose()
+    this.rustAx = undefined
     this.hid?.dispose()
     this.hid = undefined
     if (this.attached) this.iosTurns.delete(this.attached.device.udid)
@@ -923,6 +983,7 @@ export class SimulatorManager {
     this.orientationGuardUntil = 0
     this.streamEpoch = Date.now()
     this.snapshotID = undefined
+    this.snapshotBackend = undefined
     this.error = undefined
     this.notify()
     return this.state()
@@ -1111,7 +1172,7 @@ export class SimulatorManager {
     let pixelWidth = 0
     let pixelHeight = 0
     try {
-      if (this.axe.installed && !isDuo) {
+      if (this.axe.installed && !isDuo && !this.rustAx) {
         const serve = await this.getServe()
         const result = await serve.screenshot(path)
         pixelWidth = result.pixelWidth
@@ -1619,15 +1680,51 @@ export class SimulatorManager {
     }
   }
 
-  describe(agent: boolean): Promise<string> {
+  async describe(agent: boolean): Promise<string> {
     if (this.androidAttached) return this.android!.describe(agent)
+    const rustAx = await this.readyRustAx()
+    if (rustAx) {
+      try {
+        const result = await rustAx.describe(agent)
+        const snapshotID = axeSnapshotID(result)
+        if (agent && snapshotID) {
+          this.snapshotID = snapshotID
+          this.snapshotBackend = "rust"
+        }
+        return this.describeText(result)
+      } catch {
+        // A failed Rust capture falls back to AXe for this attach; keeping a
+        // broken helper would only add a 15-second delay to every call.
+        rustAx.dispose()
+        if (this.rustAx === rustAx) {
+          this.rustAx = undefined
+          this.rustAxReady = undefined
+        }
+      }
+    }
     return this.withServe(async (serve) => {
       const result = await serve.describe(agent)
       const snapshotID = axeSnapshotID(result)
-      if (agent && snapshotID) this.snapshotID = snapshotID
-      const text = JSON.stringify(result, null, 2)
-      return text.length > 80_000 ? `${text.slice(0, 80_000)}\n… truncated` : text
+      if (agent && snapshotID) {
+        this.snapshotID = snapshotID
+        this.snapshotBackend = "axe"
+      }
+      return this.describeText(result)
     })
+  }
+
+  private describeText(result: unknown): string {
+    const text = JSON.stringify(result, null, 2)
+    return text.length > 80_000 ? `${text.slice(0, 80_000)}\n… truncated` : text
+  }
+
+  private adoptCapture(
+    capture: { snapshotID?: string } | undefined,
+    backend: "axe" | "rust",
+  ): void {
+    if (!capture?.snapshotID) return
+    this.snapshotID = capture.snapshotID
+    this.snapshotBackend = backend
   }
 
   private point(
@@ -1776,16 +1873,44 @@ export class SimulatorManager {
     const udid = this.attached.device.udid
     if (target.ref) {
       if (!this.snapshotID) throw new Error("Run the describe action before tapping a ref.")
+      if (this.snapshotBackend === "rust") {
+        const rustAx = await this.readyRustAx()
+        if (!rustAx) throw new Error("The Rust accessibility helper isn't ready.")
+        try {
+          const result = await rustAx.tapRef(
+            this.snapshotID,
+            target.ref,
+            target.hold,
+          )
+          this.adoptCapture(result.capture, "rust")
+          return result
+        } catch (error) {
+          if (error instanceof RustAxError && error.capture?.snapshotID) {
+            this.snapshotID = error.capture.snapshotID
+          }
+          throw error
+        }
+      }
       const capture = await axeTapRef(udid, this.snapshotID, target.ref)
-      if (capture?.snapshotID) this.snapshotID = capture.snapshotID
+      this.adoptCapture(capture, "axe")
       return capture
+    }
+    const rustAx = await this.readyRustAx()
+    if (rustAx) {
+      try {
+        const result = await rustAx.tapSelector(target, target.hold)
+        this.adoptCapture(result.capture, "rust")
+        return result
+      } catch (error) {
+        if (!rustAxFallbackEligible(error)) throw error
+      }
     }
     const capture = await axeTapLabel(udid, {
       label: target.label,
       id: target.id,
       elementType: target.elementType,
     })
-    if (capture?.snapshotID) this.snapshotID = capture.snapshotID
+    this.adoptCapture(capture, "axe")
     return capture
   }
 
@@ -1834,10 +1959,26 @@ export class SimulatorManager {
     return this.withServe((serve) => serve.swipe(start.x, start.y, end.x, end.y, duration))
   }
 
-  type(text: string): Promise<void> {
+  async type(text: string): Promise<void> {
     if (this.androidAttached) return this.android!.type(text)
     if (!this.attached) throw new Error("Attach a simulator first.")
-    return axeType(this.attached.device.udid, text)
+    const rustAx = await this.readyRustAx()
+    if (rustAx) {
+      try {
+        const result = await rustAx.type(
+          text,
+          this.snapshotBackend === "rust" ? this.snapshotID : undefined,
+        )
+        this.adoptCapture(result.capture, "rust")
+        return
+      } catch (error) {
+        if (error instanceof RustAxError && error.capture?.snapshotID) {
+          this.snapshotID = error.capture.snapshotID
+        }
+        if (!rustAxFallbackEligible(error)) throw error
+      }
+    }
+    await axeType(this.attached.device.udid, text)
   }
 
   async button(

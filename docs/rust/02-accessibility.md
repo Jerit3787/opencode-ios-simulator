@@ -1222,6 +1222,31 @@ backend is unavailable.
    derived from AXe's GPL implementation must live in a separate GPL helper, not
    in this MIT repository.
 
+## Implementation notes (2026-12-07)
+
+- **`clientType = 2` is required.** The first implementation omitted it and
+  received only a small direct projection (13 Home rows). AXe sets it on every
+  non-point `AXPTranslatorRequest`; with it, the guest tree matches AXe exactly:
+  243/243 Home nodes and 136/136 General nodes, with only `AXLabel` null-versus-
+  empty differences on General.
+- **Cold boot is slow.** The first `describe` after boot can take 15–35 s while
+  Accessibility initializes; later captures take ~2 s. The helper waits for a
+  15 s boot age and retries the bootstrap for up to 24 s. The TypeScript client
+  allows 60 s for the first handshake and 90 s for a describe.
+- **Replacement captures are bounded.** A tap on an app that is still launching
+  may not produce a stable tree. The helper now caps the whole settle loop at
+  15 s and reports `snapshotStatus:"stale"` rather than blocking for minutes.
+  The first implementation retried 25 times without a wall-clock deadline and
+  could take >200 s.
+- **TypeScript canary.** `src/rust-ax.ts` is a long-lived `serve --stdio`
+  client with request IDs and structured errors. `IOS_SIM_AX_BIN` selects it;
+  AXe stays the default and fallback. Ref taps use the Rust snapshot only when
+  that backend produced it; label taps, typing, and describe can fall back to
+  AXe only when no input was sent.
+- **Live manager test.** The real `SimulatorManager` attached to a throwaway
+  iPhone 17 Pro, described Home through the Rust backend, and tapped the
+  Settings ref successfully in 51.65 s including the cold bootstrap.
+
 ## References
 
 Plugin:

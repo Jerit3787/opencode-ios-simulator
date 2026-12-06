@@ -250,6 +250,8 @@ npm run build:hid
 
 The server part lives in `src/index.ts`; the simulator wrappers are `src/simctl.ts` and `src/axe.ts`; the GUI is `src/gui.tsx` and `src/panel.tsx`; the shared RPC contract is `src/rpc.ts`. Android support is under `src/android/`: `adb.ts`, `discovery.ts`, `proto.ts`, `grpc.ts`, `stream.ts`, `manager.ts`, `runtime.ts`, `h264.ts`, `scrcpy-protocol.ts`, `scrcpy.ts`, `screenrecord.ts`, and `video-child.ts`, with the H.264 canvas in `src/android-video-view.tsx`, the PNG canvas in `src/android-view.tsx`, and the tool in `src/android-tool.ts`.
 
+The Rust-native helper migration lives in `native/rust/`. The platform-free `sim-protocol` crate and the `opencode-sim-native --protocol-version` handshake are usable now. `IOS_SIM_HID_BIN` and `IOS_SIM_SCRCPY_BIN` opt into the Rust HID and scrcpy sidecars; the Swift and Java paths remain the defaults until each slice passes its live gate.
+
 On an iPhone Duo, taps and swipes are delivered to the active panel's own simulator touchscreen, screenshots follow the lit panel, and the live pane preview follows the lit panel through a direct VideoToolbox H.264 stream from its IOSurface (about 58-60 fps). The fragmented-MP4 fallback used by renderers without WebCodecs follows the same panel; ffmpeg is only needed for that fallback.
 
 The iOS screen path follows Claude's simulator pane: `native/stream-helper.swift` streams H.264 whole-NAL access units as length-prefixed frames, `src/stream.ts` serves them on a loopback endpoint, and `src/player.ts` decodes with WebCodecs and paints the newest frame directly onto a canvas. `src/annexb.ts` parses the frames and derives the `avc1.*` codec string from the SPS; an fMP4 `<video>` endpoint remains as a fallback when WebCodecs is unavailable.

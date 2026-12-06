@@ -10,6 +10,8 @@
 - The Device menu gained Restart, Rename…, Erase…, Delete…, and Delete AVD…,
   with in-pane rename and destructive-confirmation dialogs. The dialogs consume
   Escape/Tab so closing them does not interrupt the agent.
+- Annotate now opens an in-pane screenshot editor for iOS and Android: pen with
+  six colours, crop, undo/reset, clipboard copy, and edited-PNG save.
 
 ## 0.1.0 (2026-12-02)
 

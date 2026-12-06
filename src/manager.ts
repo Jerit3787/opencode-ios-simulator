@@ -153,6 +153,8 @@ export type SimulatorManagerOptions = {
   android?: AndroidBackend
   /** How long a wait_for_debugger launch may stay held. Defaults to 90 seconds. */
   debuggerWaitMs?: number
+  /** Override the screenshot save folder. Defaults to Desktop, then tmp. */
+  saveDirectory?: () => Promise<string>
 }
 
 function message(error: unknown): string {
@@ -2231,7 +2233,8 @@ export class SimulatorManager {
     return installApp(this.attached.device.udid, path)
   }
 
-  private async saveDirectory(): Promise<string> {
+  private async resolveSaveDirectory(): Promise<string> {
+    if (this.options.saveDirectory) return this.options.saveDirectory()
     const desktop = join(homedir(), "Desktop")
     try {
       await access(desktop)
@@ -2241,43 +2244,66 @@ export class SimulatorManager {
     }
   }
 
-  async saveScreenshot(open: boolean): Promise<{ path: string }> {
+  private openInPreview(path: string): void {
+    const child = spawn("open", ["-a", "Preview", path], {
+      stdio: "ignore",
+      detached: true,
+    })
+    child.on("error", () => undefined)
+    child.unref()
+  }
+
+  private async saveScreenshotPng(
+    png: string,
+    open: boolean,
+  ): Promise<{ path: string }> {
+    const buffer = Buffer.from(png, "base64")
+    if (
+      buffer.length < 8 ||
+      buffer.readUInt32BE(0) !== 0x89504e47 ||
+      buffer.readUInt32BE(4) !== 0x0d0a1a0a
+    ) {
+      throw new Error("The edited screenshot is not a PNG.")
+    }
+    const android = this.androidAttached
+    const name = android
+      ? this.android?.state().attached?.name ?? "emulator"
+      : this.attached?.device.name
+    if (!android && !this.attached) throw new Error("Attach a simulator first.")
+    const directory = await this.resolveSaveDirectory()
+    const path = join(
+      directory,
+      `${android ? "android-emulator" : "ios-simulator"}-${safeName(name ?? "simulator")}-${fileStamp()}.png`,
+    )
+    await writeFile(path, buffer)
+    if (open) this.openInPreview(path)
+    return { path }
+  }
+
+  async saveScreenshot(open: boolean, png?: string): Promise<{ path: string }> {
+    if (png) return this.saveScreenshotPng(png, open)
     if (this.androidAttached) {
       const shot = await this.androidFrame()
-      const directory = await this.saveDirectory()
+      const directory = await this.resolveSaveDirectory()
       const name = this.android?.state().attached?.name ?? "emulator"
       const path = join(
         directory,
         `android-emulator-${safeName(name)}-${fileStamp()}.png`,
       )
       await writeFile(path, Buffer.from(shot.png, "base64"))
-      if (open) {
-        const child = spawn("open", ["-a", "Preview", path], {
-          stdio: "ignore",
-          detached: true,
-        })
-        child.on("error", () => undefined)
-        child.unref()
-      }
+      if (open) this.openInPreview(path)
       return { path }
     }
     if (!this.attached) throw new Error("Attach a simulator first.")
     const shot = await this.capture()
-    const directory = await this.saveDirectory()
+    const directory = await this.resolveSaveDirectory()
     const path = join(
       directory,
       `ios-simulator-${safeName(this.attached.device.name)}-${fileStamp()}.png`,
     )
     await copyFile(shot.path, path)
 
-    if (open) {
-      const child = spawn("open", ["-a", "Preview", path], {
-        stdio: "ignore",
-        detached: true,
-      })
-      child.on("error", () => undefined)
-      child.unref()
-    }
+    if (open) this.openInPreview(path)
 
     return { path }
   }
@@ -2292,7 +2318,7 @@ export class SimulatorManager {
       throw new Error(this.axe.error ?? "AXe isn't installed. Run: brew install cameroncooke/axe/axe")
     }
 
-    const directory = await this.saveDirectory()
+    const directory = await this.resolveSaveDirectory()
     const path = join(
       directory,
       `ios-simulator-${safeName(this.attached.device.name)}-${fileStamp()}.mp4`,

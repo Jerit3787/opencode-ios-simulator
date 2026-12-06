@@ -655,6 +655,160 @@ export const simulatorStyles = `
   filter: brightness(1.06);
 }
 
+.oc-sim-editor-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, .58);
+}
+
+.oc-sim-editor {
+  position: absolute;
+  z-index: 41;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  width: min(920px, calc(100% - 20px));
+  max-height: calc(100% - 20px);
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 13px;
+  border-radius: 12px;
+  border: 1px solid var(--v2-border-border-muted, rgba(127, 127, 127, .24));
+  background: var(--v2-background-bg-layer-01, #191919);
+  box-shadow: var(--v2-elevation-overlay, 0 18px 44px rgba(0, 0, 0, .44));
+  color: var(--v2-text-text-base, #ededed);
+}
+
+.oc-sim-editor:focus {
+  outline: none;
+}
+
+.oc-sim-editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.oc-sim-editor-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.oc-sim-editor-device {
+  margin-left: 8px;
+  color: var(--v2-text-text-muted, #a3a3a3);
+  font-size: 11px;
+}
+
+.oc-sim-editor-tools {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.oc-sim-editor-tool {
+  border: 1px solid var(--v2-border-border-muted, rgba(127, 127, 127, .24));
+  border-radius: 7px;
+  background: transparent;
+  padding: 4px 8px;
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+}
+
+.oc-sim-editor-tool:hover:not(:disabled) {
+  background: var(--v2-background-bg-layer-02, rgba(127, 127, 127, .14));
+}
+
+.oc-sim-editor-tool[data-active="true"] {
+  border-color: transparent;
+  background: var(--v2-text-text-accent, #4a9eff);
+  color: #fff;
+}
+
+.oc-sim-editor-tool:disabled {
+  opacity: .45;
+}
+
+.oc-sim-editor-swatches {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 3px;
+}
+
+.oc-sim-editor-swatch {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .35);
+}
+
+.oc-sim-editor-swatch[data-active="true"] {
+  border-color: var(--v2-text-text-base, #ededed);
+}
+
+.oc-sim-editor-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 120px;
+  max-height: 58vh;
+  overflow: hidden;
+  padding: 7px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, .24);
+}
+
+.oc-sim-editor-canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 56vh;
+  width: auto;
+  height: auto;
+  border-radius: 3px;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.oc-sim-editor-loading {
+  position: absolute;
+  color: var(--v2-text-text-muted, #a3a3a3);
+  font-size: 11px;
+}
+
+.oc-sim-editor-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.oc-sim-editor-size,
+.oc-sim-editor-copied {
+  color: var(--v2-text-text-muted, #a3a3a3);
+  font-size: 11px;
+}
+
+.oc-sim-editor-copied {
+  color: #34c759;
+}
+
+.oc-sim-editor-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+}
+
 .oc-sim-notice {
   flex: none;
   display: flex;

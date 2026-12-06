@@ -6,6 +6,7 @@ import {
   DeviceLifecycleDialog,
   type DeviceLifecycleMode,
 } from "./device-lifecycle-dialog"
+import { ScreenshotEditor } from "./screenshot-editor"
 import { AndroidVideoStream } from "./android-video-view"
 import {
   mergeCreationChoices,
@@ -301,6 +302,10 @@ export function SimulatorPanel(props: { sessionID?: string }) {
   }>()
   const [lifecycleSubmitting, setLifecycleSubmitting] = createSignal(false)
   const [lifecycleError, setLifecycleError] = createSignal<string>()
+  const [editorOpen, setEditorOpen] = createSignal(false)
+  const [editorPng, setEditorPng] = createSignal<string>()
+  const [editorSaving, setEditorSaving] = createSignal(false)
+  const [editorError, setEditorError] = createSignal<string>()
 
   let stageElement: HTMLDivElement | undefined
   let disposed = false
@@ -749,15 +754,55 @@ export function SimulatorPanel(props: { sessionID?: string }) {
       })
   }
 
-  function captureScreenshot(open: boolean): void {
+  function captureScreenshot(): void {
     if (!attached() || busy()) return
     void perform(async () => {
-      const result = await client().saveScreenshot({ open })
+      const result = await client().saveScreenshot({ open: false })
       ctx.toast.show({
-        title: open ? "Screenshot opened in Preview" : "Screenshot saved",
+        title: "Screenshot saved",
         description: result.path,
       })
     })
+  }
+
+  function openScreenshotEditor(): void {
+    if (!attached() || busy()) return
+    void perform(async () => {
+      const shot = await client().screenshot({})
+      setFrame(shot)
+      setEditorPng(shot.png)
+      setEditorError(undefined)
+      setEditorSaving(false)
+      setEditorOpen(true)
+    })
+  }
+
+  function closeScreenshotEditor(): void {
+    if (editorSaving()) return
+    setEditorOpen(false)
+    setEditorPng(undefined)
+    setEditorError(undefined)
+  }
+
+  function saveEditedScreenshot(png: string): void {
+    if (editorSaving()) return
+    setEditorSaving(true)
+    setEditorError(undefined)
+    void client()
+      .saveScreenshot({ open: false, png })
+      .then((result) => {
+        setEditorOpen(false)
+        setEditorSaving(false)
+        setEditorPng(undefined)
+        ctx.toast.show({
+          title: "Screenshot saved",
+          description: result.path,
+        })
+      })
+      .catch((cause) => {
+        setEditorError(errorText(cause))
+        setEditorSaving(false)
+      })
   }
 
   function toggleRecording(): void {
@@ -1284,7 +1329,7 @@ export function SimulatorPanel(props: { sessionID?: string }) {
               type="button"
               class="oc-sim-menu-item"
               disabled={!attached() || busy()}
-              onClick={() => runMenu(() => captureScreenshot(false))}
+              onClick={() => runMenu(() => captureScreenshot())}
             >
               <span>Save screenshot</span>
             </button>
@@ -1292,7 +1337,7 @@ export function SimulatorPanel(props: { sessionID?: string }) {
               type="button"
               class="oc-sim-menu-item"
               disabled={!attached() || busy()}
-              onClick={() => runMenu(() => captureScreenshot(true))}
+              onClick={() => runMenu(() => openScreenshotEditor())}
             >
               <span>Annotate screenshot</span>
             </button>
@@ -1920,7 +1965,7 @@ export function SimulatorPanel(props: { sessionID?: string }) {
                   glyph="screenshot"
                   label="Screenshot"
                   disabled={!attached() || busy()}
-                  onClick={() => captureScreenshot(false)}
+                  onClick={() => captureScreenshot()}
                 />
                 <DockButton
                   glyph="record"
@@ -1934,7 +1979,7 @@ export function SimulatorPanel(props: { sessionID?: string }) {
                   glyph="annotate"
                   label="Annotate"
                   disabled={!attached() || busy()}
-                  onClick={() => captureScreenshot(true)}
+                  onClick={() => openScreenshotEditor()}
                 />
               </>
             }
@@ -1961,13 +2006,13 @@ export function SimulatorPanel(props: { sessionID?: string }) {
               glyph="screenshot"
               label="Screenshot"
               disabled={!attached() || busy()}
-              onClick={() => captureScreenshot(false)}
+              onClick={() => captureScreenshot()}
             />
             <DockButton
               glyph="annotate"
               label="Annotate"
               disabled={!attached() || busy()}
-              onClick={() => captureScreenshot(true)}
+              onClick={() => openScreenshotEditor()}
             />
           </Show>
         </div>
@@ -2005,6 +2050,16 @@ export function SimulatorPanel(props: { sessionID?: string }) {
         error={lifecycleError()}
         onClose={closeLifecycle}
         onSubmit={submitLifecycle}
+      />
+
+      <ScreenshotEditor
+        open={editorOpen()}
+        png={editorPng()}
+        deviceName={attached()?.name ?? "Simulator"}
+        saving={editorSaving()}
+        error={editorError()}
+        onClose={closeScreenshotEditor}
+        onSave={saveEditedScreenshot}
       />
     </div>
   )

@@ -8,7 +8,7 @@ import { SimulatorRpc, type SimulatorState } from "./rpc"
 import { simulatorTool } from "./tool"
 
 const SHARED = Symbol.for("opencode-ios-simulator.shared")
-const SHARED_VERSION = 33
+const SHARED_VERSION = 34
 const SETTINGS_KEY = "stream.settings"
 
 type Shared = {
@@ -111,7 +111,9 @@ export default Plugin.define({
       },
       screenshot: async () => manager.captureFrame(),
       saveScreenshot: async (input) =>
-        manager.human("screenshot", () => manager.saveScreenshot(input.open ?? false)),
+        manager.human("screenshot", () =>
+          manager.saveScreenshot(input.open ?? false, input.png),
+        ),
       startRecording: async () => {
         await manager.human("record", () => manager.startRecording())
         return manager.state()

@@ -273,7 +273,10 @@ export const SimulatorRpc = Rpc.define({
     },
     saveScreenshot: {
       input: Schema.toStandardSchemaV1(
-        Schema.Struct({ open: Schema.optional(Schema.Boolean) }),
+        Schema.Struct({
+          open: Schema.optional(Schema.Boolean),
+          png: Schema.optional(Schema.String),
+        }),
       ),
       output: Schema.toStandardSchemaV1(SavedFileSchema),
     },

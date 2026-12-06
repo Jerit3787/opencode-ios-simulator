@@ -1,3 +1,6 @@
+import { mkdtemp, readFile, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const mocks = vi.hoisted(() => ({
@@ -30,8 +33,10 @@ const device = {
   booted: true,
 }
 
-function attachedManager(): SimulatorManager {
-  const manager = new SimulatorManager()
+function attachedManager(
+  saveDirectory?: () => Promise<string>,
+): SimulatorManager {
+  const manager = new SimulatorManager(saveDirectory ? { saveDirectory } : {})
   const internals = manager as unknown as {
     attached: {
       device: typeof device
@@ -90,5 +95,43 @@ describe("SimulatorManager device lifecycle", () => {
     await manager.restart({ kind: "ios", udid: "UDID" })
     expect(shutdown).toHaveBeenCalledWith({ kind: "ios", udid: "UDID" })
     expect(boot).toHaveBeenCalledWith({ kind: "ios", udid: "UDID" })
+  })
+})
+
+describe("SimulatorManager edited screenshots", () => {
+  const png =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl1sAAAAASUVORK5CYII="
+
+  it("writes an edited PNG without recapturing the device", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "opencode-shot-"))
+    try {
+      const manager = attachedManager(async () => directory)
+      const result = await manager.saveScreenshot(false, png)
+      expect(result.path.startsWith(directory)).toBe(true)
+      expect(await readFile(result.path)).toEqual(Buffer.from(png, "base64"))
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
+  })
+
+  it("rejects a payload that is not a PNG", async () => {
+    const manager = attachedManager(async () => tmpdir())
+    await expect(
+      manager.saveScreenshot(false, Buffer.from("not a png").toString("base64")),
+    ).rejects.toThrow("not a PNG")
+  })
+
+  it("uses the attached AVD name for Android edited screenshots", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "opencode-shot-"))
+    try {
+      const manager = new SimulatorManager({ saveDirectory: async () => directory })
+      ;(manager as unknown as {
+        android: { state: () => { attached: { name: string } } }
+      }).android = { state: () => ({ attached: { name: "planner_phone" } }) }
+      const result = await manager.saveScreenshot(false, png)
+      expect(result.path).toContain("android-emulator-planner-phone-")
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
   })
 })

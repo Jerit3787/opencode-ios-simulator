@@ -11,6 +11,7 @@ A Claude-style Simulator pane for OpenCode Desktop, for iOS simulators and Andro
 - **Live device pane** in the session's side region, with a platform-grouped device picker, an Add simulator dialog for iOS and Android, attach/detach, navigation buttons, and screen-size readout. iOS uses an H.264 frame stream decoded with WebCodecs. Android mirrors scrcpy H.264 first, then screenrecord H.264, then the gRPC PNG stream, all decoded to a canvas.
 - **Shared control**: a click or drag in the pane becomes a real tap or drag on the device. iOS touches go through Claude's coalesced touch stream; Android touches go through the emulator's `streamInputEvent` gRPC call. The agent uses the same attached device.
 - **Agent tools** with attach, list, restart, rename, erase/delete, screenshot, accessibility inspection, tap, swipe, type, hardware buttons, named keys, rotation, appearance/keyboard/clipboard control, sampled touch paths, launch/build, logs/crash reports, flow capture, and an lldb debugger. Destructive erase/delete calls require `confirm: true`; Android AVDs can be restarted or deleted with `delete_avd`.
+- **In-pane screenshot editor** for both iOS and Android: freehand pen with colours, crop, undo/reset, copy to the clipboard, and save the edited PNG without leaving the pane.
 - **iPhone Duo** support: folds, lit-screen screenshots, per-display taps and swipes on both the cover and inner screens, and fold-following recording.
 - **Auto-open**: when the agent starts using a device, the pane opens beside that session.
 - **Busy state**: the pane shows `Agent is using this device` while a tool call is running, and agent actions are serialized so the two of you don't fight over the same tap.
@@ -77,6 +78,7 @@ Point `plugins` at the checkout's absolute path while developing. Run
 | **Delete AVD…** | Remove an Android AVD and everything on it, after confirmation |
 | Device menu | Attach a device, boot a stopped AVD/simulator, or switch platforms |
 | **Add simulator** | Create an iOS simulator or Android AVD from an installed runtime/image; it boots in the background and attaches when ready |
+| **Annotate** | Open the in-pane screenshot editor: pen and colours, crop, undo/reset, copy, and save the edited PNG |
 | **On-screen keyboard** | Hidden by default on attach so focusing a field does not resize the app between the AI’s screenshot and its next tap; `set_keyboard show` restores it |
 | **Detach** | Stop streaming and release the device without shutting it down |
 

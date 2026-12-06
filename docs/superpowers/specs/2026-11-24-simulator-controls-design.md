@@ -354,6 +354,27 @@ bar, and the Edit menu has no text editing or clipboard actions.
   Delete AVD… (Android). A shared in-pane dialog handles the rename field and
   the destructive confirmations, and consumes Escape/Tab in the capture phase
   like Add simulator. RPC additions are restart, rename, erase, deleteDevice,
-  and deleteAvd; `SHARED_VERSION` is 33.
+  and deleteAvd; `SHARED_VERSION` is 34.
 - Tests cover the exact simctl/avdmanager command lines, tool confirmation,
   manager delegation, Android backend deletion, and the dialog copy/actions.
+
+## Addendum: in-pane screenshot editor (2026-12-06)
+
+- Annotate opens a canvas editor over a fresh `screenshot` capture, for both iOS
+  and Android. It does not shell out to Preview.
+- Tools are a freehand pen with six colours, and a crop drag. Crop is applied
+  destructively to the current composite and resets the stroke stack; Reset
+  restores the original capture; Undo removes the last stroke or clears a
+  pending crop.
+- The canvas stores annotations in image pixels, not CSS pixels, so the same
+  result is produced at any pane zoom. Pointer mapping, reverse crop drags,
+  clamping, minimum crop size, and pen scaling live in
+  `screenshot-editor-model.ts` and are unit-tested without a DOM.
+- Copy uses the browser image clipboard (`ClipboardItem`), with a clear inline
+  error when the host does not expose it. Save encodes the edited PNG and calls
+  `saveScreenshot` with a `png` payload.
+- `saveScreenshot` now accepts an optional base64 PNG. The manager validates the
+  PNG signature and writes it with the same Desktop/temp naming as a normal
+  capture; a test-only `saveDirectory` override makes the write testable.
+- The editor consumes Escape/Tab in the capture phase like the other dialogs,
+  and blocks closing while a save is in flight. `SHARED_VERSION` is 34.

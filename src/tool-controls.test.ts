@@ -354,6 +354,26 @@ describe("ios_simulator device lifecycle", () => {
   })
 })
 
+describe("ios_simulator session routing", () => {
+  it("sends each session's actions to its own manager", async () => {
+    const first = controlManager()
+    const second = controlManager()
+    const tool = simulatorTool(async (sessionID) =>
+      sessionID === "first" ? first.manager : second.manager,
+    )
+    await tool.execute(
+      { action: "tap", x: 10, y: 20 },
+      { sessionID: "first" },
+    )
+    await tool.execute(
+      { action: "tap", x: 30, y: 40 },
+      { sessionID: "second" },
+    )
+    expect(first.calls.taps).toEqual([[10, 20, undefined, undefined]])
+    expect(second.calls.taps).toEqual([[30, 40, undefined, undefined]])
+  })
+})
+
 describe("launch wait-for-debugger and read_screen", () => {
   it("passes wait_for_debugger and explains the hold", async () => {
     const { manager, calls } = controlManager()

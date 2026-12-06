@@ -2,6 +2,7 @@ import type { JsonSchema } from "effect"
 import { ANDROID_KEYCODES, parseAndroidKey } from "./android/keys"
 import { isNamedKey, namedKeys, type NamedKey } from "./keys"
 import type { SimulatorManager } from "./manager"
+import { resolveManager, type ManagerSource } from "./manager-source"
 import { withReadScreen } from "./read-screen"
 
 const actions = [
@@ -453,7 +454,7 @@ function requireTouchPoints(
   return values
 }
 
-export function androidTool(manager: SimulatorManager) {
+export function androidTool(source: ManagerSource) {
   return {
     name: "android_emulator",
     description:
@@ -470,6 +471,7 @@ export function androidTool(manager: SimulatorManager) {
     execute: async (raw: unknown, context: { sessionID: string }) => {
       const value = raw as Input
       const sessionID = String(context.sessionID)
+      const manager = await resolveManager(source, sessionID)
       const action = value.action
       const run = <T>(fn: () => Promise<T>) => manager.agent(sessionID, action, fn)
 

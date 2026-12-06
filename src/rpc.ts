@@ -59,7 +59,10 @@ export const AndroidStatusSchema = Schema.Struct({
   error: Schema.optional(Schema.String),
 })
 
-const DeviceInputSchema = Schema.Struct({
+const sessionInput = <T extends Schema.Struct.Fields>(fields: T) =>
+  Schema.Struct({ sessionID: Schema.String, ...fields })
+
+const DeviceInputSchema = sessionInput({
   kind: Schema.optional(DeviceKindSchema),
   id: Schema.optional(Schema.String),
   udid: Schema.optional(Schema.String),
@@ -79,7 +82,7 @@ export const StreamSettingsSchema = Schema.Struct({
   macClipboard: Schema.Boolean,
 })
 
-export const StreamSettingsPatchSchema = Schema.Struct({
+export const StreamSettingsPatchSchema = sessionInput({
   scale: Schema.optional(Schema.Number),
   bitrate: Schema.optional(Schema.Number),
   androidWidth: Schema.optional(Schema.Number),
@@ -161,7 +164,7 @@ export const DeviceCreationOptionsSchema = Schema.Struct({
   platform: Schema.optional(DeviceKindSchema),
 })
 
-export const DeviceCreationOptionsInputSchema = Schema.Struct({
+export const DeviceCreationOptionsInputSchema = sessionInput({
   platform: Schema.optional(DeviceKindSchema),
 })
 
@@ -180,7 +183,22 @@ export const CreateDeviceInputSchema = Schema.Union([
   }),
 ])
 
-const Empty = Schema.Struct({})
+const CreateDeviceRpcSchema = Schema.Union([
+  sessionInput({
+    platform: Schema.Literal("ios"),
+    name: Schema.String,
+    runtimeId: Schema.String,
+    deviceTypeId: Schema.String,
+  }),
+  sessionInput({
+    platform: Schema.Literal("android"),
+    name: Schema.String,
+    image: Schema.String,
+    deviceId: Schema.String,
+  }),
+])
+
+const Empty = sessionInput({})
 
 export const SimulatorRpc = Rpc.define({
   id: "ios-simulator",
@@ -195,7 +213,7 @@ export const SimulatorRpc = Rpc.define({
     },
     setVideo: {
       input: Schema.toStandardSchemaV1(
-        Schema.Struct({ kind: Schema.Literal("png") }),
+        sessionInput({ kind: Schema.Literal("png") }),
       ),
       output: Schema.toStandardSchemaV1(StateSchema),
     },
@@ -208,12 +226,12 @@ export const SimulatorRpc = Rpc.define({
       output: Schema.toStandardSchemaV1(DeviceCreationOptionsSchema),
     },
     createDevice: {
-      input: Schema.toStandardSchemaV1(CreateDeviceInputSchema),
+      input: Schema.toStandardSchemaV1(CreateDeviceRpcSchema),
       output: Schema.toStandardSchemaV1(StateSchema),
     },
     attach: {
       input: Schema.toStandardSchemaV1(
-        Schema.Struct({
+        sessionInput({
           kind: Schema.optional(DeviceKindSchema),
           id: Schema.optional(Schema.String),
           udid: Schema.optional(Schema.String),
@@ -244,7 +262,7 @@ export const SimulatorRpc = Rpc.define({
     },
     rename: {
       input: Schema.toStandardSchemaV1(
-        Schema.Struct({
+        sessionInput({
           udid: Schema.optional(Schema.String),
           name: Schema.String,
         }),
@@ -253,28 +271,28 @@ export const SimulatorRpc = Rpc.define({
     },
     erase: {
       input: Schema.toStandardSchemaV1(
-        Schema.Struct({ udid: Schema.optional(Schema.String) }),
+        sessionInput({ udid: Schema.optional(Schema.String) }),
       ),
       output: Schema.toStandardSchemaV1(StateSchema),
     },
     deleteDevice: {
       input: Schema.toStandardSchemaV1(
-        Schema.Struct({ udid: Schema.optional(Schema.String) }),
+        sessionInput({ udid: Schema.optional(Schema.String) }),
       ),
       output: Schema.toStandardSchemaV1(StateSchema),
     },
     deleteAvd: {
-      input: Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String })),
+      input: Schema.toStandardSchemaV1(sessionInput({ name: Schema.String })),
       output: Schema.toStandardSchemaV1(StateSchema),
     },
     renameAvd: {
       input: Schema.toStandardSchemaV1(
-        Schema.Struct({ id: Schema.String, name: Schema.String }),
+        sessionInput({ id: Schema.String, name: Schema.String }),
       ),
       output: Schema.toStandardSchemaV1(StateSchema),
     },
     wipeAvd: {
-      input: Schema.toStandardSchemaV1(Schema.Struct({ id: Schema.String })),
+      input: Schema.toStandardSchemaV1(sessionInput({ id: Schema.String })),
       output: Schema.toStandardSchemaV1(StateSchema),
     },
     screenshot: {
@@ -283,7 +301,7 @@ export const SimulatorRpc = Rpc.define({
     },
     saveScreenshot: {
       input: Schema.toStandardSchemaV1(
-        Schema.Struct({
+        sessionInput({
           open: Schema.optional(Schema.Boolean),
           png: Schema.optional(Schema.String),
         }),
@@ -304,7 +322,7 @@ export const SimulatorRpc = Rpc.define({
     },
     touchDown: {
       input: Schema.toStandardSchemaV1(
-        Schema.Struct({
+        sessionInput({
           x: Schema.Number,
           y: Schema.Number,
           unit: Schema.optional(
@@ -316,7 +334,7 @@ export const SimulatorRpc = Rpc.define({
     },
     touchMove: {
       input: Schema.toStandardSchemaV1(
-        Schema.Struct({
+        sessionInput({
           x: Schema.Number,
           y: Schema.Number,
           unit: Schema.optional(
@@ -328,7 +346,7 @@ export const SimulatorRpc = Rpc.define({
     },
     touchUp: {
       input: Schema.toStandardSchemaV1(
-        Schema.Struct({
+        sessionInput({
           x: Schema.optional(Schema.Number),
           y: Schema.optional(Schema.Number),
           unit: Schema.optional(
@@ -340,7 +358,7 @@ export const SimulatorRpc = Rpc.define({
     },
     tap: {
       input: Schema.toStandardSchemaV1(
-        Schema.Struct({
+        sessionInput({
           x: Schema.Number,
           y: Schema.Number,
           unit: Schema.optional(
@@ -353,7 +371,7 @@ export const SimulatorRpc = Rpc.define({
     },
     swipe: {
       input: Schema.toStandardSchemaV1(
-        Schema.Struct({
+        sessionInput({
           startX: Schema.Number,
           startY: Schema.Number,
           endX: Schema.Number,
@@ -367,12 +385,12 @@ export const SimulatorRpc = Rpc.define({
       output: Schema.toStandardSchemaV1(StateSchema),
     },
     type: {
-      input: Schema.toStandardSchemaV1(Schema.Struct({ text: Schema.String })),
+      input: Schema.toStandardSchemaV1(sessionInput({ text: Schema.String })),
       output: Schema.toStandardSchemaV1(StateSchema),
     },
     button: {
       input: Schema.toStandardSchemaV1(
-        Schema.Struct({
+        sessionInput({
           button: Schema.Union([
             Schema.Literal("home"),
             Schema.Literal("lock"),
@@ -389,12 +407,12 @@ export const SimulatorRpc = Rpc.define({
       output: Schema.toStandardSchemaV1(StateSchema),
     },
     key: {
-      input: Schema.toStandardSchemaV1(Schema.Struct({ keycode: Schema.Number })),
+      input: Schema.toStandardSchemaV1(sessionInput({ keycode: Schema.Number })),
       output: Schema.toStandardSchemaV1(StateSchema),
     },
     rotate: {
       input: Schema.toStandardSchemaV1(
-        Schema.Struct({
+        sessionInput({
           direction: Schema.optional(
             Schema.Union([Schema.Literal("left"), Schema.Literal("right")]),
           ),
@@ -403,12 +421,12 @@ export const SimulatorRpc = Rpc.define({
       output: Schema.toStandardSchemaV1(StateSchema),
     },
     openUrl: {
-      input: Schema.toStandardSchemaV1(Schema.Struct({ url: Schema.String })),
+      input: Schema.toStandardSchemaV1(sessionInput({ url: Schema.String })),
       output: Schema.toStandardSchemaV1(StateSchema),
     },
     launch: {
       input: Schema.toStandardSchemaV1(
-        Schema.Struct({
+        sessionInput({
           bundleID: Schema.String,
           terminate: Schema.optional(Schema.Boolean),
         }),
@@ -416,12 +434,12 @@ export const SimulatorRpc = Rpc.define({
       output: Schema.toStandardSchemaV1(StateSchema),
     },
     install: {
-      input: Schema.toStandardSchemaV1(Schema.Struct({ path: Schema.String })),
+      input: Schema.toStandardSchemaV1(sessionInput({ path: Schema.String })),
       output: Schema.toStandardSchemaV1(StateSchema),
     },
     describe: {
       input: Schema.toStandardSchemaV1(
-        Schema.Struct({
+        sessionInput({
           mode: Schema.optional(
             Schema.Union([Schema.Literal("agent"), Schema.Literal("tree")]),
           ),
@@ -434,30 +452,30 @@ export const SimulatorRpc = Rpc.define({
       output: Schema.toStandardSchemaV1(DeviceOptionsSchema),
     },
     setAppearance: {
-      input: Schema.toStandardSchemaV1(Schema.Struct({ appearance: AppearanceSchema })),
+      input: Schema.toStandardSchemaV1(sessionInput({ appearance: AppearanceSchema })),
       output: Schema.toStandardSchemaV1(StateSchema),
     },
     setStatusBar: {
-      input: Schema.toStandardSchemaV1(Schema.Struct({ mode: StatusBarModeSchema })),
+      input: Schema.toStandardSchemaV1(sessionInput({ mode: StatusBarModeSchema })),
       output: Schema.toStandardSchemaV1(StateSchema),
     },
     setSlowAnimations: {
-      input: Schema.toStandardSchemaV1(Schema.Struct({ enabled: Schema.Boolean })),
+      input: Schema.toStandardSchemaV1(sessionInput({ enabled: Schema.Boolean })),
       output: Schema.toStandardSchemaV1(OkSchema),
     },
     setHardwareKeyboard: {
-      input: Schema.toStandardSchemaV1(Schema.Struct({ enabled: Schema.Boolean })),
+      input: Schema.toStandardSchemaV1(sessionInput({ enabled: Schema.Boolean })),
       output: Schema.toStandardSchemaV1(OkSchema),
     },
     addMedia: {
       input: Schema.toStandardSchemaV1(
-        Schema.Struct({ paths: Schema.Array(Schema.String) }),
+        sessionInput({ paths: Schema.Array(Schema.String) }),
       ),
       output: Schema.toStandardSchemaV1(OkSchema),
     },
     keyCombo: {
       input: Schema.toStandardSchemaV1(
-        Schema.Struct({
+        sessionInput({
           modifiers: Schema.Array(Schema.Number),
           keycode: Schema.Number,
         }),
@@ -466,20 +484,22 @@ export const SimulatorRpc = Rpc.define({
     },
     clipboard: {
       input: Schema.toStandardSchemaV1(
-        Schema.Struct({
+        sessionInput({
           action: Schema.Union([Schema.Literal("get"), Schema.Literal("send")]),
         }),
       ),
       output: Schema.toStandardSchemaV1(ClipboardSchema),
     },
     paste: {
-      input: Schema.toStandardSchemaV1(Schema.Struct({ fromMac: Schema.Boolean })),
+      input: Schema.toStandardSchemaV1(sessionInput({ fromMac: Schema.Boolean })),
       output: Schema.toStandardSchemaV1(OkSchema),
     },
   },
   events: {
     changed: {
-      schema: Schema.toStandardSchemaV1(Schema.Struct({ state: StateSchema })),
+      schema: Schema.toStandardSchemaV1(
+        Schema.Struct({ sessionID: Schema.String, state: StateSchema }),
+      ),
     },
     activity: {
       schema: Schema.toStandardSchemaV1(

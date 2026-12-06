@@ -1,6 +1,7 @@
 import type { JsonSchema } from "effect"
 import { LldbBridge } from "./lldb"
 import type { SimulatorManager } from "./manager"
+import { resolveManager, type ManagerSource } from "./manager-source"
 import { parseLaunchPid, runCommand } from "./simctl"
 
 const actions = [
@@ -270,7 +271,7 @@ function stopSummary(output: string): string {
   return interesting ?? lines.slice(-3).join("\n")
 }
 
-export function debuggerTool(manager: SimulatorManager) {
+export function debuggerTool(source: ManagerSource) {
   const sessions = new Map<string, DebugSession>()
 
   async function stopIfRunning(session: DebugSession): Promise<void> {
@@ -322,6 +323,7 @@ export function debuggerTool(manager: SimulatorManager) {
     execute: async (raw: unknown, context: { sessionID: string }) => {
       const value = raw as Input
       const sessionID = String(context.sessionID)
+      const manager = await resolveManager(source, sessionID)
       const action = value.action
       const run = <T>(fn: () => Promise<T>) => manager.agent(sessionID, action, fn)
 

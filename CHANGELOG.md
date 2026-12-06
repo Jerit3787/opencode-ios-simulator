@@ -18,6 +18,9 @@
 - The View menu gained Mini view and Pop out. They open a floating
   screenshot-polled preview with a mini/popout toggle and Open pane action.
   OpenCode has no native popout-window API, so this uses the dialog layer.
+- Simulator state is now session-scoped. Each OpenCode session owns its own
+  attached device, stream, HID/touch state, recorder, and launch state; RPC and
+  agent tools carry the session ID, and the pane filters its own events.
 
 ## 0.1.0 (2026-12-02)
 

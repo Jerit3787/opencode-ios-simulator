@@ -414,3 +414,25 @@ bar, and the Edit menu has no text editing or clipboard actions.
   device name.
 - The View menu gains Mini view and Pop out. Tests render both modes and cover
   the loading, image, error, and action-label states.
+
+## Addendum: session-scoped simulators (2026-12-06)
+
+- The server no longer owns one global attachment. `SimulatorSessionRegistry`
+  lazily creates a `SimulatorManager` per OpenCode session, so each session/pane
+  has its own attached device, H.264 server, AxeServe, HID helper, touch stream,
+  Android runtime, recorder, launch state, and build manager.
+- Every RPC input carries a required `sessionID`. `src/session-rpc.ts` injects
+  it into pane RPC calls without changing the call sites; the panel and preview
+  use the session ID they were rendered with.
+- `changed` events carry `sessionID`; the pane filters events for its own
+  session. `activity` events already carried the session ID.
+- `simulatorTool`, `androidTool`, and `debuggerTool` accept a manager resolver
+  and resolve by the tool context's `sessionID`, so concurrent sessions route
+  taps, screenshots, and debugging to different managers.
+- Settings stay global: a `settings` manager loads the stored values, and the
+  `setSettings` handler applies the resulting settings to every live manager.
+  New managers load the same persisted settings on creation.
+- `SHARED_VERSION` is 36. Tests cover two sessions with different attached
+  devices, agent-tool routing by session, concurrent registry creation,
+  session-tagged events, peer settings propagation, and disposal. The full
+  suite is 468 tests across 47 files.

@@ -1,5 +1,6 @@
 import type { JsonSchema } from "effect"
 import type { SimulatorManager } from "./manager"
+import { resolveManager, type ManagerSource } from "./manager-source"
 import { isNamedKey, namedKeys, type NamedKey } from "./keys"
 import { withReadScreen } from "./read-screen"
 
@@ -417,7 +418,7 @@ function describeDevices(devices: Awaited<ReturnType<SimulatorManager["list"]>>)
     .join("\n")
 }
 
-export function simulatorTool(manager: SimulatorManager) {
+export function simulatorTool(source: ManagerSource) {
   return {
     name: "ios_simulator",
     description:
@@ -432,6 +433,7 @@ export function simulatorTool(manager: SimulatorManager) {
     execute: async (raw: unknown, context: { sessionID: string }) => {
       const value = raw as Input
       const sessionID = String(context.sessionID)
+      const manager = await resolveManager(source, sessionID)
       const action = value.action
       const run = <T>(fn: () => Promise<T>) => manager.agent(sessionID, action, fn)
       const iosOnly =

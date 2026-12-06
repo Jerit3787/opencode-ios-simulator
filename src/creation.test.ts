@@ -352,9 +352,16 @@ describe("create-device RPC schema", () => {
 
   it("decodes an optional platform scope and both option outputs", () => {
     const decodeInput = Schema.decodeUnknownSync(DeviceCreationOptionsInputSchema)
-    expect(decodeInput({})).toEqual({})
-    expect(decodeInput({ platform: "android" })).toEqual({ platform: "android" })
-    expect(() => decodeInput({ platform: "watchos" })).toThrow()
+    expect(decodeInput({ sessionID: "session-1" })).toEqual({
+      sessionID: "session-1",
+    })
+    expect(decodeInput({ sessionID: "session-1", platform: "android" })).toEqual({
+      sessionID: "session-1",
+      platform: "android",
+    })
+    expect(() =>
+      decodeInput({ sessionID: "session-1", platform: "watchos" }),
+    ).toThrow()
 
     const decodeOptions = Schema.decodeUnknownSync(DeviceCreationOptionsSchema)
     expect(

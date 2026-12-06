@@ -2,6 +2,7 @@ import { createMemo, createSignal, onCleanup, onMount, Show } from "solid-js"
 import { usePlugin } from "@opencode/plugin/gui"
 import { errorText } from "./errors"
 import { SimulatorRpc } from "./rpc"
+import { sessionRpc } from "./session-rpc"
 import {
   BITRATE_PRESETS,
   DEFAULT_STREAM_SETTINGS,
@@ -12,9 +13,12 @@ import {
   type StreamSettings,
 } from "./settings"
 
+const SETTINGS_SESSION = "settings"
+
 export function SimulatorSettingsPage() {
   const ctx = usePlugin()
-  const client = () => ctx.client.rpc(SimulatorRpc)
+  const client = () =>
+    sessionRpc(ctx.client.rpc(SimulatorRpc), SETTINGS_SESSION)
   const [settings, setSettings] = createSignal<StreamSettings>(DEFAULT_STREAM_SETTINGS)
   const [saving, setSaving] = createSignal(false)
   const [loading, setLoading] = createSignal(true)

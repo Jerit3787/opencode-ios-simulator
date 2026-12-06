@@ -8,6 +8,7 @@ import {
 } from "./device-lifecycle-dialog"
 import { ScreenshotEditor } from "./screenshot-editor"
 import { SimulatorPreviewHost, type PreviewMode } from "./preview"
+import { sessionRpc } from "./session-rpc"
 import { AndroidVideoStream } from "./android-video-view"
 import {
   mergeCreationChoices,
@@ -269,7 +270,8 @@ function LiveStream(props: {
 
 export function SimulatorPanel(props: { sessionID?: string }) {
   const ctx = usePlugin()
-  const client = () => ctx.client.rpc(SimulatorRpc)
+  const client = () =>
+    sessionRpc(ctx.client.rpc(SimulatorRpc), props.sessionID ?? "")
 
   const [state, setState] = createSignal<SimulatorState>()
   const [frame, setFrame] = createSignal<SimulatorFrame>()
@@ -550,7 +552,11 @@ export function SimulatorPanel(props: { sessionID?: string }) {
       return
     }
     ctx.dialogs.open((dialog) => (
-      <SimulatorPreviewHost dialog={dialog} initialMode={mode} />
+      <SimulatorPreviewHost
+        dialog={dialog}
+        initialMode={mode}
+        sessionID={props.sessionID ?? ""}
+      />
     ))
   }
 
@@ -1056,10 +1062,21 @@ export function SimulatorPanel(props: { sessionID?: string }) {
     pollTimer = setInterval(() => void loadFrame(), 120)
 
     offChanged = client().events.on("changed", (event) => {
-      if (!disposed) setState(event.data.state)
+      if (
+        !disposed &&
+        event.data.sessionID === (props.sessionID ?? "")
+      ) {
+        setState(event.data.state)
+      }
     })
     offActivity = client().events.on("activity", (event) => {
-      if (!disposed && event.data.active) void refreshState()
+      if (
+        !disposed &&
+        event.data.sessionID === (props.sessionID ?? "") &&
+        event.data.active
+      ) {
+        void refreshState()
+      }
     })
 
     observer = new ResizeObserver((entries) => {

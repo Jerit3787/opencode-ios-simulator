@@ -6,6 +6,7 @@ import {
 } from "solid-js"
 import { usePlugin } from "@opencode/plugin/gui"
 import { SimulatorRpc } from "./rpc"
+import { sessionRpc } from "./session-rpc"
 
 export type PreviewMode = "mini" | "popout"
 
@@ -88,11 +89,13 @@ export function SimulatorPreviewDialog(props: SimulatorPreviewDialogProps) {
 export type SimulatorPreviewHostProps = {
   dialog: { close: () => void }
   initialMode: PreviewMode
+  sessionID: string
 }
 
 export function SimulatorPreviewHost(props: SimulatorPreviewHostProps) {
   const ctx = usePlugin()
-  const client = () => ctx.client.rpc(SimulatorRpc)
+  const client = () =>
+    sessionRpc(ctx.client.rpc(SimulatorRpc), props.sessionID)
   const [mode, setMode] = createSignal<PreviewMode>(props.initialMode)
   const [png, setPng] = createSignal<string>()
   const [deviceName, setDeviceName] = createSignal("Simulator")

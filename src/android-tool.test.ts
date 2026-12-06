@@ -514,6 +514,18 @@ describe("android_emulator", () => {
     expect(calls.androidDeletes).toEqual([])
   })
 
+  it("routes each session's Android actions to its own manager", async () => {
+    const first = fakeManager("android")
+    const second = fakeManager("android")
+    const tool = androidTool(async (sessionID) =>
+      sessionID === "first" ? first.manager : second.manager,
+    )
+    await tool.execute({ action: "tap", x: 10, y: 20 }, { sessionID: "first" })
+    await tool.execute({ action: "tap", x: 30, y: 40 }, { sessionID: "second" })
+    expect(first.calls.taps).toEqual([[10, 20, undefined]])
+    expect(second.calls.taps).toEqual([[30, 40, undefined]])
+  })
+
   it("rejects Android actions while iOS is attached", async () => {
     const { manager } = fakeManager("ios")
     await expect(

@@ -169,12 +169,12 @@ frames and cleans up the server, forward, and child process on stop/crash.
 
 | Feature | Rust path | Fallback | Switch |
 | --- | --- | --- | --- |
-| HID | `ios-sim-hid` / `opencode-sim-native hid` | `bin/ios-sim-hid` (Swift) | `IOS_SIM_HID_BIN` |
+| HID | `ios-sim-hid` / `opencode-sim-native hid` | `bin/ios-sim-hid` (Swift) | `IOS_SIM_HID_BIN` + `IOS_SIM_HID_ARGS` |
 | Accessibility | `opencode-sim-native accessibility` | AXe CLI / AxeServe | `IOS_SIM_AX_BACKEND` |
 | Stream | `opencode-sim-native stream` | `bin/ios-sim-stream` | `IOS_SIM_STREAM_BIN` |
 | Duo screen | `opencode-sim-native duo-screen` | `bin/duo-screen-helper` | `IOS_SIM_DUO_SCREEN_BIN` |
 | Duo touch | Rust iOS-sim binary | `bin/duo-touch-helper` | `IOS_SIM_DUO_TOUCH_BIN` |
-| Android scrcpy | `opencode-sim-native android scrcpy` | current TS scrcpy runtime | `IOS_SIM_ANDROID_BACKEND` |
+| Android scrcpy | `opencode-sim-native android scrcpy` | current TS scrcpy runtime | `IOS_SIM_SCRCPY_BIN` + `IOS_SIM_SCRCPY_ARGS` |
 
 Environment overrides are development and canary switches. They are not a
 user-facing setting until the packaging phase.

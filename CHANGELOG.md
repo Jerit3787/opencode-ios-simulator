@@ -25,6 +25,10 @@
   and successful ref and label taps adopt the replacement capture. Previously
   the snapshot was never recorded, so every ref tap failed with “Run the
   describe action before tapping a ref.”
+- Started the Rust-native helper migration. `native/rust/` now has a tested
+  `sim-protocol` crate and an `opencode-sim-native --protocol-version`
+  handshake. The Swift helpers remain the default until each Rust slice passes
+  its live gate; `IOS_SIM_HID_BIN` can point the HID client at a Rust build.
 
 ## 0.1.0 (2026-12-02)
 

@@ -45,7 +45,9 @@
 - Updated the vendored scrcpy device server to 5.0.1 (Apache-2.0). The video
   packet protocol and the server option names are unchanged from 4.0; the new
   JAR is 733,930 bytes with SHA-256 `764eb6f79811d5211fe9df341120882ba9994c7a61b897d7bf3fb662e53bc536`.
-  The Android client and the Rust sidecar pin the new version.
+  The Android client and the Rust sidecar pin the new version. Live-verified
+  on `planner_phone_17`: 49 H.264 frames at 242×540, clean EOF cleanup, and no
+  orphaned adb forward.
 
 ## 0.1.0 (2026-12-02)
 

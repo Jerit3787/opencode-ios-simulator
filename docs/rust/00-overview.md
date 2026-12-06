@@ -216,8 +216,14 @@ user-facing setting until the packaging phase.
   binary through touch, swipe, buttons, volume, keys, orientation, keyboard,
   and slow animations on a throwaway iPhone 17 Pro, then disposed cleanly. The
   Swift helper remains the default; `IOS_SIM_HID_BIN` selects Rust.
-- **Next:** Phase 2 accessibility, then Phase 3 video/Duo, then universal
-  packaging and a default flip.
+- **Phase 5 — build pipeline started.** `scripts/build-rust.mjs` builds the
+  host products or a universal `arm64 + x86_64` set, ad-hoc signs them, and the
+  macOS CI workflow runs fmt, clippy, workspace tests, and the universal build.
+  `opencode-sim-native hid` now dispatches to the verified HID loop; the
+  standalone `ios-sim-hid` remains for `IOS_SIM_HID_BIN`. Notarization, release
+  assets, and the default flip remain.
+- **Next:** Phase 2 accessibility, then Phase 3 video/Duo, then finish
+  packaging and flip defaults.
 
 ## Immediate work
 

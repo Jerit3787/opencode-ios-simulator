@@ -8,7 +8,13 @@ import {
 import { isCreationNameValid } from "./creation"
 import { modalKeyAction, nextFocusIndex } from "./focus"
 
-export type DeviceLifecycleMode = "rename" | "erase" | "delete" | "delete_avd"
+export type DeviceLifecycleMode =
+  | "rename"
+  | "erase"
+  | "delete"
+  | "rename_avd"
+  | "wipe_avd"
+  | "delete_avd"
 
 export type DeviceLifecycleDialogProps = {
   open: boolean
@@ -42,6 +48,15 @@ export function lifecycleDialogCopy(
       destructive: false,
     }
   }
+  if (mode === "rename_avd") {
+    return {
+      title: "Rename Android emulator",
+      description: `Choose a new name for ${deviceName}. The AVD id changes with it.`,
+      action: "Rename",
+      busy: "Renaming…",
+      destructive: false,
+    }
+  }
   if (mode === "erase") {
     return {
       title: "Erase simulator",
@@ -50,6 +65,17 @@ export function lifecycleDialogCopy(
         "If it is running, it will be shut down first, and afterwards it stays shut down. You can’t undo this.",
       action: "Erase",
       busy: "Erasing…",
+      destructive: true,
+    }
+  }
+  if (mode === "wipe_avd") {
+    return {
+      title: "Wipe Android emulator",
+      description: `This deletes every app, file and setting on ${deviceName}.`,
+      warning:
+        "If it is running, it will be shut down first. You can’t undo this.",
+      action: "Wipe data",
+      busy: "Wiping…",
       destructive: true,
     }
   }
@@ -82,15 +108,15 @@ export function DeviceLifecycleDialog(props: DeviceLifecycleDialogProps) {
 
   const copy = createMemo(() => lifecycleDialogCopy(props.mode, props.deviceName))
   const nameValid = createMemo(() => isCreationNameValid(name()))
-  const ready = createMemo(
-    () => props.mode !== "rename" || nameValid(),
-  )
+  const renaming = () =>
+    props.mode === "rename" || props.mode === "rename_avd"
+  const ready = createMemo(() => !renaming() || nameValid())
 
   createEffect(() => {
     if (!props.open) return
-    setName(props.mode === "rename" ? props.deviceName : "")
+    setName(renaming() ? props.deviceName : "")
     queueMicrotask(() => {
-      ;(props.mode === "rename" ? nameInput : dialogElement)?.focus()
+      ;(renaming() ? nameInput : dialogElement)?.focus()
     })
   })
 
@@ -140,7 +166,7 @@ export function DeviceLifecycleDialog(props: DeviceLifecycleDialogProps) {
   function submit(event: Event): void {
     event.preventDefault()
     if (!ready() || props.submitting) return
-    props.onSubmit(props.mode === "rename" ? name().trim() : undefined)
+    props.onSubmit(renaming() ? name().trim() : undefined)
   }
 
   return (
@@ -173,7 +199,7 @@ export function DeviceLifecycleDialog(props: DeviceLifecycleDialogProps) {
         </Show>
 
         <form onSubmit={submit} class="oc-sim-add-form">
-          <Show when={props.mode === "rename"}>
+          <Show when={renaming()}>
             <label class="oc-sim-add-field">
               <span class="oc-sim-add-label">Name</span>
               <input

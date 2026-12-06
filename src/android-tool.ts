@@ -12,6 +12,8 @@ const actions = [
   "boot",
   "shutdown",
   "restart",
+  "rename_avd",
+  "wipe_avd",
   "delete_avd",
   "screenshot",
   "tap",
@@ -457,7 +459,7 @@ export function androidTool(manager: SimulatorManager) {
     description:
       "Control an Android emulator on this Mac and verify Android app changes. You and the user share one attached device, so re-read the screen after acting instead of assuming the previous state. " +
       "Typical loop: status → attach → launch or install → screenshot → tap/swipe/type → screenshot. " +
-      "Use setup, list_system_images, list_device_profiles and create_avd to inspect or add AVDs; restart reboots the selected AVD, and delete_avd removes it after confirm: true. " +
+      "Use setup, list_system_images, list_device_profiles and create_avd to inspect or add AVDs; restart reboots the selected AVD, rename_avd renames it, wipe_avd resets its data after confirm: true, and delete_avd removes it after confirm: true. " +
       "Coordinates are display pixels unless unit is \"percent\" (0..1). " +
       "press_key sends named keys and edit commands, set_appearance/set_keyboard control device state, airplane_mode toggles offline testing, and touch_path/touch2_path drive sampled drags. " +
       "describe (or inspect) returns accessibility rows and refs; logs/read return logcat filtered by level and text, defaulting to the launched app; crash_report extracts the newest fatal-exception block. " +
@@ -516,6 +518,28 @@ export function androidTool(manager: SimulatorManager) {
             requireAndroid(manager)
             await manager.restart({ kind: "android", id: value.id })
             return text(describeState(manager))
+          })
+
+        case "rename_avd":
+          return run(async () => {
+            requireAndroid(manager)
+            if (!value.id) throw new Error("rename_avd needs id (the current AVD name).")
+            if (!value.name) throw new Error("rename_avd needs name (the new AVD name).")
+            await manager.renameAndroidAvd(value.id, value.name)
+            return text(`Renamed AVD ${value.id} to ${value.name}.`)
+          })
+
+        case "wipe_avd":
+          return run(async () => {
+            requireAndroid(manager)
+            if (!value.id) throw new Error("wipe_avd needs id (the AVD name).")
+            if (value.confirm !== true) {
+              throw new Error(
+                "wipe_avd needs confirm: true; it deletes every app, file and setting on the AVD.",
+              )
+            }
+            await manager.wipeAndroidAvd(value.id)
+            return text(`Wiped AVD ${value.id}. It is shut down.`)
           })
 
         case "delete_avd":

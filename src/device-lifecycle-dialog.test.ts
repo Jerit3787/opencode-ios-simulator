@@ -40,12 +40,20 @@ describe("lifecycleDialogCopy", () => {
     expect(lifecycleDialogCopy("rename", "Docs iPhone").warning).toBeUndefined()
   })
 
-  it("warns that erase and delete cannot be undone", () => {
-    for (const mode of ["erase", "delete", "delete_avd"] as const) {
+  it("warns that erase, wipe, and delete cannot be undone", () => {
+    for (const mode of ["erase", "wipe_avd", "delete", "delete_avd"] as const) {
       const copy = lifecycleDialogCopy(mode, "Docs iPhone")
       expect(copy.destructive).toBe(true)
       expect(copy.warning).toContain("undo")
     }
+  })
+
+  it("describes AVD rename without a warning", () => {
+    expect(lifecycleDialogCopy("rename_avd", "planner_phone")).toMatchObject({
+      title: "Rename Android emulator",
+      action: "Rename",
+      destructive: false,
+    })
   })
 })
 
@@ -76,6 +84,19 @@ describe("DeviceLifecycleDialog", () => {
     expect(android).toContain("Delete Android emulator")
     expect(android).toContain("planner_phone")
     expect(android).toContain(">Delete AVD</button>")
+  })
+
+  it("renders AVD rename and wipe with the right controls", () => {
+    const rename = render("rename_avd", "planner_phone")
+    expect(rename).toContain("Rename Android emulator")
+    expect(rename).toContain('class="oc-sim-add-input"')
+    expect(rename).toContain("planner_phone")
+    expect(rename).toContain(">Rename</button>")
+    const wipe = render("wipe_avd", "planner_phone")
+    expect(wipe).toContain("Wipe Android emulator")
+    expect(wipe).toContain("every app, file and setting")
+    expect(wipe).toContain(">Wipe data</button>")
+    expect(wipe).toContain('data-destructive="true"')
   })
 
   it("shows the busy label and an error", () => {

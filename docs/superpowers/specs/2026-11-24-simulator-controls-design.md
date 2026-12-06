@@ -378,3 +378,21 @@ bar, and the Edit menu has no text editing or clipboard actions.
   capture; a test-only `saveDirectory` override makes the write testable.
 - The editor consumes Escape/Tab in the capture phase like the other dialogs,
   and blocks closing while a save is in flight. `SHARED_VERSION` is 34.
+
+## Addendum: Android AVD rename and wipe (2026-12-06)
+
+- Android SDK tools already provide both operations: `avdmanager move avd -n
+  old -r new` renames an AVD in place, and `emulator -avd name -wipe-data
+  -quit-after-boot 120` resets user data and exits after boot.
+- `android_emulator` gains `rename_avd` (`id` + `name`) and `wipe_avd`
+  (`id`, `confirm: true`). `wipe_avd` is destructive and requires confirmation.
+- The Android manager shuts a running AVD down before either operation. Rename
+  rejects an existing target name. Wipe runs headless, with no snapshot load or
+  save, and a 180 s command timeout.
+- RPC additions are `renameAvd` and `wipeAvd`. The Device menu gains Rename
+  AVD… and Wipe data… beside Delete AVD…, using the existing lifecycle dialog
+  with two new modes. `SHARED_VERSION` is 35.
+- Tests cover the exact avdmanager/emulator argument lines, manager shutdown and
+  delegation, tool confirmation, RPC wiring, and dialog copy. Real verification
+  uses a throwaway AVD for rename/wipe/delete so `planner_phone_17` is
+  untouched.

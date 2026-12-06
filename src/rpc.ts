@@ -267,6 +267,16 @@ export const SimulatorRpc = Rpc.define({
       input: Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String })),
       output: Schema.toStandardSchemaV1(StateSchema),
     },
+    renameAvd: {
+      input: Schema.toStandardSchemaV1(
+        Schema.Struct({ id: Schema.String, name: Schema.String }),
+      ),
+      output: Schema.toStandardSchemaV1(StateSchema),
+    },
+    wipeAvd: {
+      input: Schema.toStandardSchemaV1(Schema.Struct({ id: Schema.String })),
+      output: Schema.toStandardSchemaV1(StateSchema),
+    },
     screenshot: {
       input: Schema.toStandardSchemaV1(Empty),
       output: Schema.toStandardSchemaV1(FrameSchema),

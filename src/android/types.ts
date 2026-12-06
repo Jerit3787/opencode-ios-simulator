@@ -135,6 +135,8 @@ export type AndroidBackend = {
   deviceProfiles?(): Promise<AndroidDeviceProfile[]>
   createAvd?(options: AndroidAvdCreateOptions): Promise<void>
   deleteAvd?(name: string): Promise<void>
+  renameAvd?(name: string, newName: string): Promise<void>
+  wipeAvd?(name: string): Promise<void>
   startVideo(
     session: AndroidSession,
     kind: "scrcpy" | "screenrecord",

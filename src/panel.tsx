@@ -719,17 +719,28 @@ export function SimulatorPanel(props: { sessionID?: string }) {
     const udid = dialog.udid ?? attached()?.udid
     setLifecycleSubmitting(true)
     setLifecycleError(undefined)
-    const request =
-      dialog.mode === "rename"
-        ? client().rename({
+    const request = (() => {
+      switch (dialog.mode) {
+        case "rename":
+          return client().rename({
             ...(udid ? { udid } : {}),
             name: name ?? dialog.deviceName,
           })
-        : dialog.mode === "erase"
-          ? client().erase({ ...(udid ? { udid } : {}) })
-          : dialog.mode === "delete"
-            ? client().deleteDevice({ ...(udid ? { udid } : {}) })
-            : client().deleteAvd({ name: dialog.id })
+        case "rename_avd":
+          return client().renameAvd({
+            id: dialog.id,
+            name: name ?? dialog.deviceName,
+          })
+        case "erase":
+          return client().erase({ ...(udid ? { udid } : {}) })
+        case "delete":
+          return client().deleteDevice({ ...(udid ? { udid } : {}) })
+        case "wipe_avd":
+          return client().wipeAvd({ id: dialog.id })
+        case "delete_avd":
+          return client().deleteAvd({ name: dialog.id })
+      }
+    })()
     void request
       .then(async (next) => {
         if (isState(next)) setState(next)
@@ -739,8 +750,10 @@ export function SimulatorPanel(props: { sessionID?: string }) {
         ctx.toast.show({
           title: {
             rename: "Simulator renamed",
+            rename_avd: "Android emulator renamed",
             erase: "Simulator erased",
             delete: "Simulator deleted",
+            wipe_avd: "Android emulator wiped",
             delete_avd: "Android emulator deleted",
           }[dialog.mode],
           description: dialog.deviceName,
@@ -1606,9 +1619,23 @@ export function SimulatorPanel(props: { sessionID?: string }) {
                   type="button"
                   class="oc-sim-menu-item"
                   disabled={busy()}
-                  onClick={() =>
-                    runMenu(() => openLifecycle("delete_avd"))
-                  }
+                  onClick={() => runMenu(() => openLifecycle("rename_avd"))}
+                >
+                  <span>Rename AVD…</span>
+                </button>
+                <button
+                  type="button"
+                  class="oc-sim-menu-item"
+                  disabled={busy()}
+                  onClick={() => runMenu(() => openLifecycle("wipe_avd"))}
+                >
+                  <span>Wipe data…</span>
+                </button>
+                <button
+                  type="button"
+                  class="oc-sim-menu-item"
+                  disabled={busy()}
+                  onClick={() => runMenu(() => openLifecycle("delete_avd"))}
                 >
                   <span>Delete AVD…</span>
                 </button>

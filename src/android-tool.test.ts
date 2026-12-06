@@ -72,6 +72,8 @@ function fakeManager(kind: DeviceKind | undefined) {
     crashes: [] as Array<Record<string, unknown>>,
     restarts: [] as Array<Record<string, unknown>>,
     androidDeletes: [] as string[],
+    avdRenames: [] as Array<{ name: string; newName: string }>,
+    avdWipes: [] as string[],
     renames: [] as Array<Record<string, unknown>>,
     erases: [] as Array<Record<string, unknown>>,
     deletes: [] as Array<Record<string, unknown>>,
@@ -106,6 +108,14 @@ function fakeManager(kind: DeviceKind | undefined) {
     },
     deleteAndroidAvd: async (name: string) => {
       calls.androidDeletes.push(name)
+      return stateFor(undefined)
+    },
+    renameAndroidAvd: async (name: string, newName: string) => {
+      calls.avdRenames.push({ name, newName })
+      return stateFor("android")
+    },
+    wipeAndroidAvd: async (name: string) => {
+      calls.avdWipes.push(name)
       return stateFor(undefined)
     },
     renameDevice: async (input: Record<string, unknown>) => {
@@ -464,6 +474,33 @@ describe("android_emulator", () => {
     )
     expect(calls.restarts).toEqual([{ kind: "android", id: "planner_phone" }])
     expect(calls.androidDeletes).toEqual(["planner_phone"])
+  })
+
+  it("renames an AVD and wipes one after confirmation", async () => {
+    const { manager, calls } = fakeManager("android")
+    await androidTool(manager).execute(
+      { action: "rename_avd", id: "planner_phone", name: "planner_phone_2" },
+      { sessionID: "s1" },
+    )
+    await androidTool(manager).execute(
+      { action: "wipe_avd", id: "planner_phone_2", confirm: true },
+      { sessionID: "s1" },
+    )
+    expect(calls.avdRenames).toEqual([
+      { name: "planner_phone", newName: "planner_phone_2" },
+    ])
+    expect(calls.avdWipes).toEqual(["planner_phone_2"])
+  })
+
+  it("requires confirmation before wiping an AVD", async () => {
+    const { manager, calls } = fakeManager("android")
+    await expect(
+      androidTool(manager).execute(
+        { action: "wipe_avd", id: "planner_phone" },
+        { sessionID: "s1" },
+      ),
+    ).rejects.toThrow("confirm: true")
+    expect(calls.avdWipes).toEqual([])
   })
 
   it("requires confirmation before deleting an AVD", async () => {

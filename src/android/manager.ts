@@ -363,6 +363,38 @@ export class AndroidManager {
     return this.state()
   }
 
+  async renameAvd(name: string, newName: string): Promise<AndroidState> {
+    if (!this.backend.renameAvd) {
+      throw new Error("The Android SDK command-line tools are not available.")
+    }
+    const target = name.trim()
+    const next = newName.trim()
+    if (!target) throw new Error("An AVD name is required.")
+    if (!next) throw new Error("A new AVD name is required.")
+    const avds = await this.list()
+    const row = avds.find((candidate) => candidate.name === target)
+    if (!row) throw new Error(`Unknown Android AVD "${target}".`)
+    if (row.booted) await this.shutdown(target)
+    await this.backend.renameAvd(target, next)
+    this.notify()
+    return this.state()
+  }
+
+  async wipeAvd(name: string): Promise<AndroidState> {
+    if (!this.backend.wipeAvd) {
+      throw new Error("The Android SDK command-line tools are not available.")
+    }
+    const target = name.trim()
+    if (!target) throw new Error("An AVD name is required.")
+    const avds = await this.list()
+    const row = avds.find((candidate) => candidate.name === target)
+    if (!row) throw new Error(`Unknown Android AVD "${target}".`)
+    if (row.booted) await this.shutdown(target)
+    await this.backend.wipeAvd(target)
+    this.notify()
+    return this.state()
+  }
+
   async setVideoSettings(width: number, bitrate: number): Promise<AndroidState> {
     const nextWidth = Math.round(width)
     const nextBitrate = Math.round(bitrate)

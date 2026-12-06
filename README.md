@@ -10,7 +10,7 @@ A Claude-style Simulator pane for OpenCode Desktop, for iOS simulators and Andro
 
 - **Live device pane** in the session's side region, with a platform-grouped device picker, an Add simulator dialog for iOS and Android, attach/detach, navigation buttons, and screen-size readout. iOS uses an H.264 frame stream decoded with WebCodecs. Android mirrors scrcpy H.264 first, then screenrecord H.264, then the gRPC PNG stream, all decoded to a canvas.
 - **Shared control**: a click or drag in the pane becomes a real tap or drag on the device. iOS touches go through Claude's coalesced touch stream; Android touches go through the emulator's `streamInputEvent` gRPC call. The agent uses the same attached device.
-- **Agent tools** with attach, list, restart, rename, erase/delete, screenshot, accessibility inspection, tap, swipe, type, hardware buttons, named keys, rotation, appearance/keyboard/clipboard control, sampled touch paths, launch/build, logs/crash reports, flow capture, and an lldb debugger. Destructive erase/delete calls require `confirm: true`; Android AVDs can be restarted or deleted with `delete_avd`.
+- **Agent tools** with attach, list, restart, rename, erase/delete, screenshot, accessibility inspection, tap, swipe, type, hardware buttons, named keys, rotation, appearance/keyboard/clipboard control, sampled touch paths, launch/build, logs/crash reports, flow capture, and an lldb debugger. Destructive erase/delete calls require `confirm: true`; Android AVDs can be restarted, renamed, wiped, or deleted with `restart`, `rename_avd`, `wipe_avd`, and `delete_avd`.
 - **In-pane screenshot editor** for both iOS and Android: freehand pen with colours, crop, undo/reset, copy to the clipboard, and save the edited PNG without leaving the pane.
 - **iPhone Duo** support: folds, lit-screen screenshots, per-display taps and swipes on both the cover and inner screens, and fold-following recording.
 - **Auto-open**: when the agent starts using a device, the pane opens beside that session.
@@ -75,6 +75,8 @@ Point `plugins` at the checkout's absolute path while developing. Run
 | **Shut down** | Power off the attached device |
 | **Rename…** | Change an iOS simulator’s display name |
 | **Erase…** / **Delete…** | Destroy an iOS simulator’s data or remove it entirely, after confirmation |
+| **Rename AVD…** | Change an Android AVD’s id and display name |
+| **Wipe data…** | Reset every app, file and setting on an Android AVD, after confirmation |
 | **Delete AVD…** | Remove an Android AVD and everything on it, after confirmation |
 | Device menu | Attach a device, boot a stopped AVD/simulator, or switch platforms |
 | **Add simulator** | Create an iOS simulator or Android AVD from an installed runtime/image; it boots in the background and attaches when ready |
@@ -157,6 +159,8 @@ The server registers `ios_simulator`, `android_emulator`, and `ios_debugger`. Th
 | `attach` / `boot` | Attach to an AVD, launching it if needed |
 | `detach` / `shutdown` | Release or shut down the emulator |
 | `restart` | Shut down and boot the same AVD |
+| `rename_avd` | Rename an AVD (`id`, `name`) with `avdmanager move avd -r` |
+| `wipe_avd` | Reset every app, file and setting on an AVD (`id`, `confirm: true`) |
 | `delete_avd` | Remove an AVD and everything on it (`id`, `confirm: true`) |
 | `screenshot` | Return a PNG plus display-pixel sizes |
 | `describe` / `inspect` | Accessibility rows with refs (`mode: "agent"`) or every node (`mode: "tree"`) |

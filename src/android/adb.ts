@@ -110,6 +110,30 @@ export function parseAvdRuntime(config: string): string | undefined {
   return match ? `API ${match[1]}` : undefined
 }
 
+export function avdRenameArgs(name: string, newName: string): string[] {
+  return ["move", "avd", "-n", name, "-r", newName]
+}
+
+export function avdWipeArgs(
+  name: string,
+  gpu = "swiftshader_indirect",
+): string[] {
+  return [
+    "-avd",
+    name,
+    "-wipe-data",
+    "-no-window",
+    "-no-audio",
+    "-no-boot-anim",
+    "-no-snapshot",
+    "-no-snapshot-save",
+    "-gpu",
+    gpu,
+    "-quit-after-boot",
+    "120",
+  ]
+}
+
 export function resolveSdkRoot(input: {
   env?: NodeJS.ProcessEnv
   home?: string
@@ -492,6 +516,74 @@ export class AndroidTools {
           `avdmanager delete avd failed with exit ${result.code}.`,
       )
     }
+  }
+
+  async renameAvd(name: string, newName: string): Promise<void> {
+    if (!/^[A-Za-z0-9._-]{1,64}$/.test(name)) {
+      throw new Error(
+        "AVD names may use letters, numbers, dots, underscores and hyphens (1-64 characters).",
+      )
+    }
+    if (!/^[A-Za-z0-9._-]{1,64}$/.test(newName)) {
+      throw new Error(
+        "The new AVD name may use letters, numbers, dots, underscores and hyphens (1-64 characters).",
+      )
+    }
+    if (name === newName) return
+    const existing = await this.listAvds()
+    if (!existing.some((avd) => avd.name === name)) {
+      throw new Error(`No Android AVD named "${name}".`)
+    }
+    if (existing.some((avd) => avd.name === newName)) {
+      throw new Error(`An AVD named "${newName}" already exists.`)
+    }
+    const result = await this.run(
+      this.avdmanagerPath,
+      avdRenameArgs(name, newName),
+      { timeoutMs: 60_000 },
+    )
+    if (result.code !== 0) {
+      throw new Error(
+        result.stderr.trim() ||
+          `avdmanager move avd failed with exit ${result.code}.`,
+      )
+    }
+  }
+
+  async wipeAvd(name: string): Promise<void> {
+    if (!/^[A-Za-z0-9._-]{1,64}$/.test(name)) {
+      throw new Error(
+        "AVD names may use letters, numbers, dots, underscores and hyphens (1-64 characters).",
+      )
+    }
+    const existing = await this.listAvds()
+    if (!existing.some((avd) => avd.name === name)) {
+      throw new Error(`No Android AVD named "${name}".`)
+    }
+    const running = await this.listRunning()
+    if (
+      running.some(
+        (candidate) =>
+          (candidate.avd === name || candidate.serial === name) &&
+          candidate.state === "device",
+      )
+    ) {
+      throw new Error(`Shut down "${name}" before wiping its data.`)
+    }
+    let last: { code: number; stderr: string } | undefined
+    for (const gpu of ["swiftshader_indirect", "auto"] as const) {
+      const result = await this.run(
+        this.emulatorPath,
+        avdWipeArgs(name, gpu),
+        { timeoutMs: 180_000 },
+      )
+      if (result.code === 0) return
+      last = result
+    }
+    throw new Error(
+      last?.stderr.trim() ||
+        `emulator -wipe-data failed with exit ${last?.code ?? -1}.`,
+    )
   }
 
   async listRunning(): Promise<AndroidRunning[]> {

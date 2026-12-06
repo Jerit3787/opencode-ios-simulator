@@ -1056,6 +1056,29 @@ export class SimulatorManager {
     return this.state()
   }
 
+  async renameAndroidAvd(
+    name: string,
+    newName: string,
+  ): Promise<SimulatorState> {
+    if (!this.android) {
+      throw new Error("Android emulator support is not configured.")
+    }
+    await this.android.renameAvd(name, newName)
+    this.error = undefined
+    this.notify()
+    return this.state()
+  }
+
+  async wipeAndroidAvd(name: string): Promise<SimulatorState> {
+    if (!this.android) {
+      throw new Error("Android emulator support is not configured.")
+    }
+    await this.android.wipeAvd(name)
+    this.error = undefined
+    this.notify()
+    return this.state()
+  }
+
   cancelBoot(): void {
     this.android?.cancelBoot()
     this.notify()

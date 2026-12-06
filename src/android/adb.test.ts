@@ -4,6 +4,8 @@ import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import {
   AndroidTools,
+  avdRenameArgs,
+  avdWipeArgs,
   parseAdbDevices,
   parseAvdList,
   parseAvdRuntime,
@@ -563,6 +565,106 @@ describe("deleteAvd", () => {
       'No Android AVD named "missing"',
     )
     expect(calls).toEqual([["-list-avds"]])
+  })
+})
+
+describe("renameAvd and wipeAvd", () => {
+  it("builds the exact move and wipe arguments", () => {
+    expect(avdRenameArgs("old", "new")).toEqual([
+      "move",
+      "avd",
+      "-n",
+      "old",
+      "-r",
+      "new",
+    ])
+    expect(avdWipeArgs("old")).toEqual([
+      "-avd",
+      "old",
+      "-wipe-data",
+      "-no-window",
+      "-no-audio",
+      "-no-boot-anim",
+      "-no-snapshot",
+      "-no-snapshot-save",
+      "-gpu",
+      "swiftshader_indirect",
+      "-quit-after-boot",
+      "120",
+    ])
+  })
+
+  it("renames with avdmanager move avd", async () => {
+    const { calls, run } = fakeRunner(["opencode_probe\n", ""])
+    const tools = new AndroidTools({
+      adb: "adb",
+      emulator: "emulator",
+      avdmanager: "avdmanager",
+      sdkmanager: "sdkmanager",
+      run,
+    })
+    await tools.renameAvd("opencode_probe", "opencode_probe_2")
+    expect(calls).toEqual([
+      ["-list-avds"],
+      ["move", "avd", "-n", "opencode_probe", "-r", "opencode_probe_2"],
+    ])
+  })
+
+  it("refuses to rename over an existing AVD", async () => {
+    const { calls, run } = fakeRunner(["opencode_probe\nopencode_probe_2\n"])
+    const tools = new AndroidTools({
+      adb: "adb",
+      emulator: "emulator",
+      avdmanager: "avdmanager",
+      sdkmanager: "sdkmanager",
+      run,
+    })
+    await expect(
+      tools.renameAvd("opencode_probe", "opencode_probe_2"),
+    ).rejects.toThrow("already exists")
+    expect(calls).toEqual([["-list-avds"]])
+  })
+
+  it("wipes a stopped AVD headlessly and quits after boot", async () => {
+    const { calls, run } = fakeRunner([
+      "opencode_probe\n",
+      "List of devices attached\n",
+      "",
+    ])
+    const tools = new AndroidTools({
+      adb: "adb",
+      emulator: "emulator",
+      avdmanager: "avdmanager",
+      sdkmanager: "sdkmanager",
+      run,
+    })
+    await tools.wipeAvd("opencode_probe")
+    expect(calls).toEqual([
+      ["-list-avds"],
+      ["devices", "-l"],
+      avdWipeArgs("opencode_probe"),
+    ])
+  })
+
+  it("refuses to wipe a running AVD", async () => {
+    const { calls, run } = fakeRunner([
+      "opencode_probe\n",
+      "List of devices attached\nemulator-5554 device product:sdk model:sdk transport_id:7\n",
+      "opencode_probe\n",
+    ])
+    const tools = new AndroidTools({
+      adb: "adb",
+      emulator: "emulator",
+      avdmanager: "avdmanager",
+      sdkmanager: "sdkmanager",
+      run,
+    })
+    await expect(tools.wipeAvd("opencode_probe")).rejects.toThrow("Shut down")
+    expect(calls).toEqual([
+      ["-list-avds"],
+      ["devices", "-l"],
+      ["-s", "emulator-5554", "emu", "avd", "name"],
+    ])
   })
 })
 

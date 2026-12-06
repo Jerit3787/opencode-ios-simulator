@@ -36,6 +36,8 @@ function fakeBackend() {
     detached: 0,
     shutdowns: 0,
     deletes: [] as string[],
+    renames: [] as Array<{ name: string; newName: string }>,
+    wipes: [] as string[],
     types: [] as string[],
     buttons: [] as string[],
     keys: [] as number[],
@@ -94,6 +96,12 @@ function fakeBackend() {
     },
     deleteAvd: async (name) => {
       calls.deletes.push(name)
+    },
+    renameAvd: async (name, newName) => {
+      calls.renames.push({ name, newName })
+    },
+    wipeAvd: async (name) => {
+      calls.wipes.push(name)
     },
     frames: (_session, options) => {
       calls.frameStarts += 1
@@ -473,6 +481,38 @@ describe("AndroidManager", () => {
     await manager.deleteAvd("planner_phone")
     expect(fake.calls.shutdowns).toBe(1)
     expect(fake.calls.deletes).toEqual(["planner_phone"])
+    expect(manager.state().attached).toBeUndefined()
+  })
+
+  it("shuts down and renames an AVD", async () => {
+    const fake = fakeBackend()
+    const manager = new AndroidManager({
+      backend: fake.backend,
+      width: 540,
+      createStream: streams().createStream,
+    })
+    await manager.init()
+    await manager.attach({ id: "planner_phone" })
+    await manager.renameAvd("planner_phone", "planner_phone_2")
+    expect(fake.calls.shutdowns).toBe(1)
+    expect(fake.calls.renames).toEqual([
+      { name: "planner_phone", newName: "planner_phone_2" },
+    ])
+    expect(manager.state().attached).toBeUndefined()
+  })
+
+  it("shuts down and wipes an AVD", async () => {
+    const fake = fakeBackend()
+    const manager = new AndroidManager({
+      backend: fake.backend,
+      width: 540,
+      createStream: streams().createStream,
+    })
+    await manager.init()
+    await manager.attach({ id: "planner_phone" })
+    await manager.wipeAvd("planner_phone")
+    expect(fake.calls.shutdowns).toBe(1)
+    expect(fake.calls.wipes).toEqual(["planner_phone"])
     expect(manager.state().attached).toBeUndefined()
   })
 

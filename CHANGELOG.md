@@ -12,6 +12,9 @@
   Escape/Tab so closing them does not interrupt the agent.
 - Annotate now opens an in-pane screenshot editor for iOS and Android: pen with
   six colours, crop, undo/reset, clipboard copy, and edited-PNG save.
+- Android AVDs can now be renamed with `rename_avd` and wiped with `wipe_avd`
+  (confirmation required). The Device menu gained Rename AVD… and Wipe data…;
+  both operations shut down a running AVD first.
 
 ## 0.1.0 (2026-12-02)
 

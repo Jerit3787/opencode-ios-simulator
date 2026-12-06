@@ -15,6 +15,9 @@
 - Android AVDs can now be renamed with `rename_avd` and wiped with `wipe_avd`
   (confirmation required). The Device menu gained Rename AVD… and Wipe data…;
   both operations shut down a running AVD first.
+- The View menu gained Mini view and Pop out. They open a floating
+  screenshot-polled preview with a mini/popout toggle and Open pane action.
+  OpenCode has no native popout-window API, so this uses the dialog layer.
 
 ## 0.1.0 (2026-12-02)
 

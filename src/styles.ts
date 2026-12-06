@@ -655,6 +655,82 @@ export const simulatorStyles = `
   filter: brightness(1.06);
 }
 
+.oc-sim-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  width: 240px;
+  max-width: calc(100vw - 32px);
+}
+
+.oc-sim-preview[data-mode="popout"] {
+  width: 520px;
+}
+
+.oc-sim-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.oc-sim-preview-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.oc-sim-preview-device {
+  margin-left: 8px;
+  color: var(--v2-text-text-muted, #a3a3a3);
+  font-size: 11px;
+}
+
+.oc-sim-preview-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 120px;
+  max-height: 340px;
+  padding: 6px;
+  border-radius: 8px;
+  background: #000;
+  overflow: hidden;
+}
+
+.oc-sim-preview[data-mode="popout"] .oc-sim-preview-stage {
+  max-height: 70vh;
+}
+
+.oc-sim-preview-stage img {
+  display: block;
+  max-width: 100%;
+  max-height: 328px;
+  object-fit: contain;
+}
+
+.oc-sim-preview[data-mode="popout"] .oc-sim-preview-stage img {
+  max-height: calc(70vh - 12px);
+}
+
+.oc-sim-preview-note {
+  padding: 24px 8px;
+  color: var(--v2-text-text-muted, #a3a3a3);
+  font-size: 11px;
+}
+
+.oc-sim-preview-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.oc-sim-preview-size {
+  margin-right: auto;
+  color: var(--v2-text-text-muted, #a3a3a3);
+  font-size: 10px;
+}
+
 .oc-sim-editor-backdrop {
   position: absolute;
   inset: 0;

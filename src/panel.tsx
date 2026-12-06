@@ -7,6 +7,7 @@ import {
   type DeviceLifecycleMode,
 } from "./device-lifecycle-dialog"
 import { ScreenshotEditor } from "./screenshot-editor"
+import { SimulatorPreviewHost, type PreviewMode } from "./preview"
 import { AndroidVideoStream } from "./android-video-view"
 import {
   mergeCreationChoices,
@@ -538,6 +539,19 @@ export function SimulatorPanel(props: { sessionID?: string }) {
 
   function zoomBy(delta: number): void {
     setZoom((value) => clamp(value + delta, 0.5, 2))
+  }
+
+  function openPreview(mode: PreviewMode): void {
+    if (!attached()) {
+      ctx.toast.show({
+        title: "No simulator attached",
+        description: "Attach a device before opening a preview.",
+      })
+      return
+    }
+    ctx.dialogs.open((dialog) => (
+      <SimulatorPreviewHost dialog={dialog} initialMode={mode} />
+    ))
   }
 
   async function refreshState(): Promise<void> {
@@ -1700,6 +1714,23 @@ export function SimulatorPanel(props: { sessionID?: string }) {
               onClick={() => runMenu(() => setZoom(1))}
             >
               Zoom to fit
+            </button>
+            <div class="oc-sim-menu-divider" />
+            <button
+              type="button"
+              class="oc-sim-menu-item"
+              disabled={!attached()}
+              onClick={() => runMenu(() => openPreview("mini"))}
+            >
+              Mini view
+            </button>
+            <button
+              type="button"
+              class="oc-sim-menu-item"
+              disabled={!attached()}
+              onClick={() => runMenu(() => openPreview("popout"))}
+            >
+              Pop out
             </button>
             <div class="oc-sim-menu-divider" />
             <button

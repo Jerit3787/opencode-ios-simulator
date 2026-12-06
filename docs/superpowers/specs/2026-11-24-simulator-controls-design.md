@@ -396,3 +396,21 @@ bar, and the Edit menu has no text editing or clipboard actions.
   delegation, tool confirmation, RPC wiring, and dialog copy. Real verification
   uses a throwaway AVD for rename/wipe/delete so `planner_phone_17` is
   untouched.
+
+## Addendum: mini view and popout (2026-12-06)
+
+- The OpenCode window plugin API exposes side panels and the app dialog layer,
+  but no native popout BrowserWindow. The parity controls therefore use
+  `ctx.dialogs.open`: a floating preview above the app, not a separate OS
+  window.
+- `Mini view` opens a 240px-wide preview; `Pop out` opens the same content at
+  520px. Both have a mode toggle, size readout, `Open pane`, and `Close`.
+- The preview polls `state` and `screenshot` through the existing RPC every
+  800 ms, so it works for iOS and Android without a second stream decoder. It
+  is a preview, not a second control surface; `Open pane` selects the real
+  simulator panel for taps and typing.
+- The preview stops polling and clears its timer in `onCleanup` when the dialog
+  closes. It shows a loading line, a no-device/error state, and the attached
+  device name.
+- The View menu gains Mini view and Pop out. Tests render both modes and cover
+  the loading, image, error, and action-label states.

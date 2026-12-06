@@ -163,6 +163,6 @@ mod tests {
         let features = value["features"].as_array().unwrap();
         assert!(features.contains(&serde_json::json!("hid.touch")));
         assert!(features.contains(&serde_json::json!("android.scrcpy")));
-        assert_eq!(value["scrcpy"], serde_json::json!(["4.0"]));
+        assert_eq!(value["scrcpy"], serde_json::json!(["5.0.1"]));
     }
 }

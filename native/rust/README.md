@@ -36,7 +36,7 @@ Implemented so far:
 - `sim-protocol`, `sim-cli` — protocol, handshake, and `selftest`.
 - `sim-xpc`, `sim-core`, `sim-hid` — CoreSimulator/DTUHID input. Live-verified
   through the real TypeScript HID client on a throwaway iPhone simulator.
-- `sim-android` — scrcpy 4.0 session and demux, with fake-adb integration tests.
+- `sim-android` — scrcpy 5.0.1 session and demux, with fake-adb integration tests.
 
 `sim-stream`, `sim-accessibility`, and `sim-duo` are still pending. The legacy
 Swift, AXe, and Java paths remain the defaults until each Rust feature has a

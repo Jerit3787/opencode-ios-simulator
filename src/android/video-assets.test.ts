@@ -8,13 +8,13 @@ import {
 } from "./video-assets"
 
 describe("scrcpy assets", () => {
-  it("vendors the pinned 4.0 server", async () => {
-    expect(SCRCPY_VERSION).toBe("4.0")
+  it("vendors the pinned 5.0.1 server", async () => {
+    expect(SCRCPY_VERSION).toBe("5.0.1")
     const bytes = await readFile(scrcpyServerPath())
     expect(createHash("sha256").update(bytes).digest("hex")).toBe(
       SCRCPY_SERVER_SHA256,
     )
-    expect((await stat(scrcpyServerPath())).size).toBe(732226)
+    expect((await stat(scrcpyServerPath())).size).toBe(733930)
   })
 
   it("ships the vendor folder in the package", async () => {

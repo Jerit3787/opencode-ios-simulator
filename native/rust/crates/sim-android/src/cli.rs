@@ -14,7 +14,7 @@ pub const DEFAULT_BITRATE: u32 = 4_000_000;
 pub const DEFAULT_MAX_FPS: u32 = 60;
 
 pub const HELP: &str = "\
-sim-android-scrcpy - scrcpy 4.0 session sidecar for opencode-sim-native
+sim-android-scrcpy - scrcpy 5.0.1 session sidecar for opencode-sim-native
 
 Usage:
   sim-android-scrcpy --serial <serial> --server <jar> [options]
@@ -23,7 +23,7 @@ Usage:
 
 Required:
   --serial <serial>          adb serial, for example emulator-5554
-  --server <path>            local scrcpy-server-v4.0 JAR
+  --server <path>            local scrcpy-server-v5.0.1 JAR
 
 Video:
   --width <px>               requested video width (default 540)
@@ -36,7 +36,7 @@ Video:
 Transport:
   --adb <path>               adb executable (default: adb)
   --remote-server <path>     device JAR path (default: /data/local/tmp/scrcpy-server.jar)
-  --server-sha256 <hex>      expected JAR SHA-256 (default: pinned 4.0 hash)
+  --server-sha256 <hex>      expected JAR SHA-256 (default: pinned 5.0.1 hash)
   --connect-port <port>      test hook: skip adb forward and connect to this port
   --forward-port <port>      test hook: run adb forward on this port
   --scid <hex>               test hook: fixed scrcpy session id
@@ -341,7 +341,7 @@ mod tests {
             "--serial",
             "emulator-5554",
             "--server",
-            "/repo/vendor/scrcpy/scrcpy-server-v4.0",
+            "/repo/vendor/scrcpy/scrcpy-server-v5.0.1",
             "--width",
             "540",
             "--height",
@@ -356,7 +356,7 @@ mod tests {
         assert_eq!(options.serial, "emulator-5554");
         assert_eq!(
             options.server,
-            PathBuf::from("/repo/vendor/scrcpy/scrcpy-server-v4.0")
+            PathBuf::from("/repo/vendor/scrcpy/scrcpy-server-v5.0.1")
         );
         assert_eq!(options.width, 540);
         assert_eq!(options.height, Some(1200));
@@ -370,7 +370,10 @@ mod tests {
 
     #[test]
     fn supports_inline_values_and_defaults() {
-        let options = run(&["--serial=emulator-5554", "--server=/tmp/scrcpy-server-v4.0"]);
+        let options = run(&[
+            "--serial=emulator-5554",
+            "--server=/tmp/scrcpy-server-v5.0.1",
+        ]);
         assert_eq!(options.adb, PathBuf::from("adb"));
         assert_eq!(options.width, DEFAULT_WIDTH);
         assert_eq!(options.height, None);

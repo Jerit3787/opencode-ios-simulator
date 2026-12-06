@@ -121,7 +121,7 @@ function harness(options: {
 }
 
 describe("scrcpyServerArgs", () => {
-  it("builds the 4.0 video-only arguments", () => {
+  it("builds the 5.0.1 video-only arguments", () => {
     expect(
       scrcpyServerArgs({
         scid: "1a2b",
@@ -181,7 +181,7 @@ describe("startScrcpy", () => {
       "app_process",
       "/",
       "com.genymobile.scrcpy.Server",
-      "4.0",
+      "5.0.1",
     ])
 
     source.stop()

@@ -268,14 +268,14 @@ mod tests {
         assert_eq!(
             push_args(
                 "emulator-5554",
-                Path::new("/tmp/scrcpy-server-v4.0"),
+                Path::new("/tmp/scrcpy-server-v5.0.1"),
                 REMOTE_SERVER
             ),
             [
                 "-s",
                 "emulator-5554",
                 "push",
-                "/tmp/scrcpy-server-v4.0",
+                "/tmp/scrcpy-server-v5.0.1",
                 "/data/local/tmp/scrcpy-server.jar",
             ]
         );
@@ -333,7 +333,7 @@ mod tests {
                 "app_process",
                 "/",
                 "com.genymobile.scrcpy.Server",
-                "4.0",
+                "5.0.1",
             ]
         );
         assert_eq!(&args[8..], server);

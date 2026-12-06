@@ -207,7 +207,7 @@ user-facing setting until the packaging phase.
 - **Phase 0 — done.** `native/rust/` workspace, `sim-protocol` (27 tests), and
   `opencode-sim-native --protocol-version` / `selftest`.
 - **Phase 4 — sidecar done, canary integration in TypeScript.** `sim-android`
-  implements the scrcpy 4.0 session and demux (44 unit tests, 9 integration
+  implements the scrcpy 5.0.1 session and demux (44 unit tests, 9 integration
   tests). Setting `IOS_SIM_SCRCPY_BIN` selects it; failures fall back to the
   Java scrcpy path. Live emulator acceptance is still pending.
 - **Phase 1 — HID done and live-verified.** `sim-xpc`, `sim-core`, and

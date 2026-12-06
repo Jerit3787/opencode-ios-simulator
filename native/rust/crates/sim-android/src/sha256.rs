@@ -256,7 +256,7 @@ mod tests {
     #[test]
     fn pinned_scrcpy_server_hash_matches_the_vendored_jar() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../../../vendor/scrcpy/scrcpy-server-v4.0");
+            .join("../../../../vendor/scrcpy/scrcpy-server-v5.0.1");
         let actual = file_sha256_hex(&path).expect("the vendored scrcpy server should exist");
         assert_eq!(actual, crate::PINNED_SERVER_SHA256);
     }

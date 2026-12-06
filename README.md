@@ -28,7 +28,7 @@ A Claude-style Simulator pane for OpenCode Desktop, for iOS simulators and Andro
   ```
 
   AXe is a separate GPL-3.0 tool; this plugin invokes it and does not bundle it.
-- Android Studio and the Android SDK, with `adb`, `emulator`, `avdmanager`, and `sdkmanager` under `ANDROID_HOME`, `ANDROID_SDK_ROOT`, or `~/Library/Android/sdk`, for Android emulators. The pane lists existing AVDs and can create one from an installed system image in its Add simulator dialog; Android Studio and `android_emulator { action: "create_avd" }` still work. The scrcpy 4.0 device server is vendored under `vendor/scrcpy/` (Apache-2.0), so scrcpy does not need to be installed with Homebrew.
+- Android Studio and the Android SDK, with `adb`, `emulator`, `avdmanager`, and `sdkmanager` under `ANDROID_HOME`, `ANDROID_SDK_ROOT`, or `~/Library/Android/sdk`, for Android emulators. The pane lists existing AVDs and can create one from an installed system image in its Add simulator dialog; Android Studio and `android_emulator { action: "create_avd" }` still work. The scrcpy 5.0.1 device server is vendored under `vendor/scrcpy/` (Apache-2.0), so scrcpy does not need to be installed with Homebrew.
 - OpenCode Desktop 2.3.2 or a compatible newer version. The GUI plugin API is experimental.
 
 Android emulators must expose a token-authenticated gRPC port. The pane launches stopped AVDs with `-grpc-use-token` so the gRPC port is local and token-authenticated. An emulator started outside the pane can be attached only when it has valid gRPC discovery metadata; otherwise the pane tells you to restart it and never kills it automatically.
@@ -109,7 +109,7 @@ Measured on `planner_phone` during a 1.2 s swipe:
 | screenrecord H.264 | 540 px | ~47 | 7 KB |
 | PNG (fallback) | 540 px | ~7 | 158 KB |
 
-scrcpy 4.0 is deterministic and vendored, so there is no separate install step. If scrcpy cannot start, `screenrecord` runs automatically and restarts every ~170 seconds; if both fail, the existing PNG path keeps the pane usable. The active backend appears as `Video:` in the `android_emulator` status and in the pane state.
+scrcpy 5.0.1 is deterministic and vendored, so there is no separate install step. If scrcpy cannot start, `screenrecord` runs automatically and restarts every ~170 seconds; if both fail, the existing PNG path keeps the pane usable. The active backend appears as `Video:` in the `android_emulator` status and in the pane state.
 
 ## Stream settings
 
@@ -270,6 +270,6 @@ On an iPhone Duo, taps and swipes are delivered to the active panel's own simula
 
 The iOS screen path follows Claude's simulator pane: `native/stream-helper.swift` streams H.264 whole-NAL access units as length-prefixed frames, `src/stream.ts` serves them on a loopback endpoint, and `src/player.ts` decodes with WebCodecs and paints the newest frame directly onto a canvas. `src/annexb.ts` parses the frames and derives the `avc1.*` codec string from the SPS; an fMP4 `<video>` endpoint remains as a fallback when WebCodecs is unavailable.
 
-The Android video path starts scrcpy 4.0 with the vendored server and frame metadata, or `adb exec-out screenrecord --output-format=h264`. Both produce Annex-B access units, which are fanned out through the same token-gated localhost HTTP stream and decoded by `H264CanvasPlayer` in `src/android-video-view.tsx`. The manager falls back to the gRPC PNG stream and `createImageBitmap` in `src/android-view.tsx` if both video backends fail. Android input uses the same coalesced `TouchStream` and the emulator's `streamInputEvent` gRPC call. The emulator is launched headless with `-grpc-use-token`; the discovery file's token stays in the server process.
+The Android video path starts scrcpy 5.0.1 with the vendored server and frame metadata, or `adb exec-out screenrecord --output-format=h264`. Both produce Annex-B access units, which are fanned out through the same token-gated localhost HTTP stream and decoded by `H264CanvasPlayer` in `src/android-video-view.tsx`. The manager falls back to the gRPC PNG stream and `createImageBitmap` in `src/android-view.tsx` if both video backends fail. Android input uses the same coalesced `TouchStream` and the emulator's `streamInputEvent` gRPC call. The emulator is launched headless with `-grpc-use-token`; the discovery file's token stays in the server process.
 
 Simulators and emulators are only available on the Mac that runs the OpenCode server. Remote and SSH sessions cannot reach the local devices.

@@ -1,4 +1,4 @@
-//! scrcpy 4.0 video wire protocol.
+//! scrcpy 5.0.1 video wire protocol.
 //!
 //! After the TCP forward connects, the device server writes:
 //!

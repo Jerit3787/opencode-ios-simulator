@@ -1,11 +1,11 @@
 import { fileURLToPath } from "node:url"
 
-export const SCRCPY_VERSION = "4.0"
+export const SCRCPY_VERSION = "5.0.1"
 export const SCRCPY_SERVER_SHA256 =
-  "84924bd564a1eb6089c872c7521f968058977f91f5ff02514a8c74aff3210f3a"
+  "764eb6f79811d5211fe9df341120882ba9994c7a61b897d7bf3fb662e53bc536"
 
 export function scrcpyServerPath(): string {
   return fileURLToPath(
-    new URL("../../vendor/scrcpy/scrcpy-server-v4.0", import.meta.url),
+    new URL("../../vendor/scrcpy/scrcpy-server-v5.0.1", import.meta.url),
   )
 }

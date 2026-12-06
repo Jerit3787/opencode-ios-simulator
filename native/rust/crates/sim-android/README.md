@@ -1,6 +1,6 @@
 # sim-android
 
-Android scrcpy session sidecar. It owns the host side of a scrcpy 4.0 video
+Android scrcpy session sidecar. It owns the host side of a scrcpy 5.0.1 video
 session and leaves device lifecycle, adb, and the emulator to existing tools.
 
 ## Binary
@@ -9,7 +9,7 @@ session and leaves device lifecycle, adb, and the emulator to existing tools.
 sim-android-scrcpy \
   --adb "$HOME/Library/Android/sdk/platform-tools/adb" \
   --serial emulator-5554 \
-  --server vendor/scrcpy/scrcpy-server-v4.0 \
+  --server vendor/scrcpy/scrcpy-server-v5.0.1 \
   --width 540 \
   --height 1200 \
   --bitrate 4000000 \
@@ -17,7 +17,7 @@ sim-android-scrcpy \
 ```
 
 `--protocol-version` and `--help` never touch adb, the server JAR, or a device.
-The sidecar verifies the JAR against the pinned scrcpy 4.0 SHA-256, pushes it,
+The sidecar verifies the JAR against the pinned scrcpy 5.0.1 SHA-256, pushes it,
 runs `adb forward`, starts `app_process`, reads the scrcpy handshake, and
 demuxes video packets.
 
@@ -37,7 +37,7 @@ update rotation/resolution metadata on stderr.
 Stderr is NDJSON, one object per line:
 
 ```json
-{"event":"hello","type":"hello","protocol":1,"minProtocol":1,"version":"0.1.0","commit":"unknown","platform":"darwin","arch":"arm64","features":["android.scrcpy"],"scrcpy":["4.0"]}
+{"event":"hello","type":"hello","protocol":1,"minProtocol":1,"version":"0.1.0","commit":"unknown","platform":"darwin","arch":"arm64","features":["android.scrcpy"],"scrcpy":["5.0.1"]}
 {"event":"ready","codec":"h264","width":540,"height":1200,"raw":false}
 {"event":"video-size","width":1200,"height":540,"clientResize":false}
 {"event":"config","bytes":34}

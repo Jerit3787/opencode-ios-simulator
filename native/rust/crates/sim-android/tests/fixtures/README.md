@@ -1,6 +1,6 @@
 # scrcpy fixture
 
-`scrcpy-session.bin` is a synthetic scrcpy 4.0 video stream used by the
+`scrcpy-session.bin` is a synthetic scrcpy 5.0.1 video stream used by the
 integration tests. It contains no device data. Bytes:
 
 | Bytes | Contents |

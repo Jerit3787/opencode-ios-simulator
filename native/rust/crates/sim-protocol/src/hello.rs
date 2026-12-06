@@ -76,7 +76,7 @@ mod tests {
 
     #[test]
     fn includes_the_protocol_and_host() {
-        let hello = Hello::new("0.1.0", "abc123").with_scrcpy(vec!["4.0".into()]);
+        let hello = Hello::new("0.1.0", "abc123").with_scrcpy(vec!["5.0.1".into()]);
         let value = hello.to_value();
         assert_eq!(value["type"], json!("hello"));
         assert_eq!(value["protocol"], json!(crate::PROTOCOL_VERSION));
@@ -99,7 +99,7 @@ mod tests {
                 std::env::consts::ARCH
             })
         );
-        assert_eq!(value["scrcpy"], json!(["4.0"]));
+        assert_eq!(value["scrcpy"], json!(["5.0.1"]));
         assert!(
             value["features"]
                 .as_array()

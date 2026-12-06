@@ -730,7 +730,7 @@ mod tests {
             "--serial",
             "emulator-5554",
             "--server",
-            "/tmp/scrcpy-server-v4.0",
+            "/tmp/scrcpy-server-v5.0.1",
             "--width",
             "540",
             "--height",

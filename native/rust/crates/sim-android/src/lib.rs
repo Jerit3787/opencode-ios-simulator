@@ -24,7 +24,7 @@ pub mod signal;
 use std::time::Duration;
 
 /// Pinned scrcpy device-server version. The server checks this exact string.
-pub const SCRCPY_VERSION: &str = "4.0";
+pub const SCRCPY_VERSION: &str = "5.0.1";
 
 /// Default remote location used by the scrcpy server's classpath.
 pub const REMOTE_SERVER: &str = "/data/local/tmp/scrcpy-server.jar";
@@ -32,9 +32,9 @@ pub const REMOTE_SERVER: &str = "/data/local/tmp/scrcpy-server.jar";
 /// Fourcc for H.264: the 4 codec bytes are `h264`.
 pub const SCRCPY_H264_CODEC_ID: u32 = 0x6832_3634;
 
-/// SHA-256 of `vendor/scrcpy/scrcpy-server-v4.0`, pinned by the design docs.
+/// SHA-256 of `vendor/scrcpy/scrcpy-server-v5.0.1`, pinned by the design docs.
 pub const PINNED_SERVER_SHA256: &str =
-    "84924bd564a1eb6089c872c7521f968058977f91f5ff02514a8c74aff3210f3a";
+    "764eb6f79811d5211fe9df341120882ba9994c7a61b897d7bf3fb662e53bc536";
 
 /// Packet payloads larger than this are discarded (not buffered) and reported.
 pub const MAX_PACKET_BYTES: usize = 32 * 1024 * 1024;

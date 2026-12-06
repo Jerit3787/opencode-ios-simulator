@@ -102,7 +102,7 @@ impl TestEnv {
         permissions.set_mode(0o755);
         fs::set_permissions(&adb, permissions).unwrap();
 
-        let server = dir.join("scrcpy-server-v4.0");
+        let server = dir.join("scrcpy-server-v5.0.1");
         let server_bytes = b"fake scrcpy server jar for sidecar tests";
         fs::write(&server, server_bytes).unwrap();
         let hash = sha256_hex(server_bytes);
@@ -529,7 +529,12 @@ fn streams_fixture_frames_and_cleans_up_on_stdin_eof() {
             .unwrap()
             .contains(&json!("android.scrcpy"))
     );
-    assert!(hello["scrcpy"].as_array().unwrap().contains(&json!("4.0")));
+    assert!(
+        hello["scrcpy"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("5.0.1"))
+    );
 
     let ready = event(&events, "ready");
     assert_eq!(ready["codec"], json!("h264"));
@@ -710,7 +715,12 @@ fn protocol_version_and_help_never_touch_adb() {
             .unwrap()
             .contains(&json!("android.scrcpy"))
     );
-    assert!(hello["scrcpy"].as_array().unwrap().contains(&json!("4.0")));
+    assert!(
+        hello["scrcpy"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("5.0.1"))
+    );
     assert!(!env.log.exists(), "metadata query ran adb");
 
     let help = env.command().arg("--help").output().unwrap();

@@ -102,7 +102,7 @@ Committed runtime artifacts:
 | `bin/duo-screen-helper` | 124,512 B | Mach-O arm64, macOS minos 27.2 | Duo IOSurface H.264/JPEG sidecar |
 | `bin/duo-touch-helper` | 58,752 B | Mach-O arm64, **iOS Simulator** platform, minos 17.0 | Copied into the simulator and run with `simctl spawn` |
 | `dist/gui-experimental.cjs` | 120,353 B | JavaScript | Committed GUI bundle |
-| `vendor/scrcpy/scrcpy-server-v4.0` | 732,226 B | Android JAR | Pinned SHA-256, Apache-2.0 |
+| `vendor/scrcpy/scrcpy-server-v5.0.1` | 733,930 B | Android JAR | Pinned SHA-256, Apache-2.0 |
 
 The four `bin/` helpers are ad-hoc or linker-signed, not Developer ID-signed.
 They are all single-architecture (`arm64`). `ios-sim-hid`, `ios-sim-stream`, and
@@ -204,7 +204,7 @@ build today; it uses the TypeScript adb/scrcpy path.
 | Device `uiautomator` | `adb.ts` | UI hierarchy dump | None; `describe` fails |
 | Device `logcat` / `input` / `wm` / `settings` / `cmd` / `getprop` / `pidof` / `am` / `monkey` / `rm` / `cat` | `adb.ts` | Android controls, display, logs, accessibility | None for those actions |
 | Emulator gRPC | `grpc.ts` | PNG frames, screenshots, touch input, clipboard | `screenrecord`, scrcpy, adb input |
-| `vendor/scrcpy/scrcpy-server-v4.0` | `scrcpy.ts` | Preferred H.264 mirror | `screenrecord`, then gRPC PNG |
+| `vendor/scrcpy/scrcpy-server-v5.0.1` | `scrcpy.ts` | Preferred H.264 mirror | `screenrecord`, then gRPC PNG |
 
 #### Runtime/build
 
@@ -716,7 +716,7 @@ Do not use one version number for everything. These are independent:
 | Native binary | Cargo `version` | `0.2.0` | Independent semver; package manifest maps package → native |
 | Native protocol | `sim-protocol` constant | `1` | Integer; breaking op/wire changes bump it |
 | Feature set | `--protocol-version` / hello | `hid.liveTouch`, `android.scrcpy` | Additive strings; unknown features are ignored |
-| scrcpy server | `vendor/scrcpy/` | `4.0` | Pinned version + SHA-256; protocol changes require a new vendored server |
+| scrcpy server | `vendor/scrcpy/` | `5.0.1` | Pinned version + SHA-256; protocol changes require a new vendored server |
 | External tools | adb/emulator/Xcode | user-installed | Capability probe at runtime; no hard version pin except documented minimums |
 
 `SHARED_VERSION` is not a native protocol version. It exists because OpenCode
@@ -746,7 +746,7 @@ $ bin/opencode-sim-native --protocol-version
     "duo.screen",
     "android.scrcpy"
   ],
-  "scrcpy": ["4.0"]
+  "scrcpy": ["5.0.1"]
 }
 ```
 
@@ -855,9 +855,9 @@ AndroidManager
        ├─ AndroidTools ── adb, emulator, avdmanager, sdkmanager (child processes)
        ├─ EmulatorClient ── emulator gRPC over HTTP/2 + bearer token
        ├─ startScrcpy
-       │    ├─ adb push vendor/scrcpy-server-v4.0
+       │    ├─ adb push vendor/scrcpy-server-v5.0.1
        │    ├─ adb forward tcp:<port> localabstract:scrcpy_<scid>
-       │    ├─ adb shell CLASSPATH=... app_process ... Server 4.0 ...
+       │    ├─ adb shell CLASSPATH=... app_process ... Server 5.0.1 ...
        │    ├─ TCP connect to 127.0.0.1:<port>
        │    └─ ScrcpyPacketReader -> H.264 access units
        ├─ startScreenrecord
@@ -928,7 +928,7 @@ still delegating device transport to the installed `adb`:
 opencode-sim-native android scrcpy
   --adb /Users/.../platform-tools/adb
   --serial emulator-5554
-  --server vendor/scrcpy/scrcpy-server-v4.0
+  --server vendor/scrcpy/scrcpy-server-v5.0.1
   --width 540
   --bitrate 4000000
   --max-fps 60
@@ -940,12 +940,12 @@ Behavior:
 
 1. Generate a scid exactly as `src/android/scrcpy.ts` does.
 2. Verify the server JAR's SHA-256 against the pinned
-   `84924bd564a1eb6089c872c7521f968058977f91f5ff02514a8c74aff3210f3a`, then
+   `764eb6f79811d5211fe9df341120882ba9994c7a61b897d7bf3fb662e53bc536`, then
    `adb -s <serial> push <server> /data/local/tmp/scrcpy-server.jar`.
 3. Pick a free loopback port, then
    `adb -s <serial> forward tcp:<port> localabstract:scrcpy_<scid>`.
 4. Spawn
-   `adb -s <serial> shell CLASSPATH=... app_process / com.genymobile.scrcpy.Server 4.0 ...`
+   `adb -s <serial> shell CLASSPATH=... app_process / com.genymobile.scrcpy.Server 5.0.1 ...`
    with `scid`, `log_level=error`, `audio=false`, `control=false`,
    `cleanup=true`, `tunnel_forward=true`, `send_device_meta=false`,
    `send_dummy_byte=false`, `max_size=<max(width,height)>`,
@@ -1152,7 +1152,7 @@ bin/opencode-sim-native --protocol-version
 bin/opencode-sim-native android scrcpy \
   --adb "$ADB" \
   --serial emulator-5554 \
-  --server vendor/scrcpy/scrcpy-server-v4.0 \
+  --server vendor/scrcpy/scrcpy-server-v5.0.1 \
   --width 540 \
   --bitrate 4000000 \
   --raw \

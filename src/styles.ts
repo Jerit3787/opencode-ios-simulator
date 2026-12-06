@@ -517,6 +517,13 @@ export const simulatorStyles = `
   font-weight: 600;
 }
 
+.oc-sim-add-description {
+  margin: 0;
+  color: var(--v2-text-text-muted, #a3a3a3);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
 .oc-sim-add-tabs {
   display: flex;
   gap: 2px;
@@ -635,6 +642,16 @@ export const simulatorStyles = `
 }
 
 .oc-sim-add-button[data-primary="true"]:hover {
+  filter: brightness(1.06);
+}
+
+.oc-sim-add-button[data-destructive="true"] {
+  border-color: transparent;
+  background: #e5484d;
+  color: #fff;
+}
+
+.oc-sim-add-button[data-destructive="true"]:hover {
   filter: brightness(1.06);
 }
 

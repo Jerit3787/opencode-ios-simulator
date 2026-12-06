@@ -350,5 +350,10 @@ bar, and the Edit menu has no text editing or clipboard actions.
   Android emulator is shut down before deletion.
 - Rename trims and requires a non-empty name. It updates the attached device's
   name in state without reattaching.
+- The Device menu exposes Restart, Rename…, Erase…, Delete… (iOS) and
+  Delete AVD… (Android). A shared in-pane dialog handles the rename field and
+  the destructive confirmations, and consumes Escape/Tab in the capture phase
+  like Add simulator. RPC additions are restart, rename, erase, deleteDevice,
+  and deleteAvd; `SHARED_VERSION` is 33.
 - Tests cover the exact simctl/avdmanager command lines, tool confirmation,
-  manager delegation, and the Android backend's delete path.
+  manager delegation, Android backend deletion, and the dialog copy/actions.

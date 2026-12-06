@@ -7,6 +7,9 @@
   devices are shut down and detached first.
 - `android_emulator` gained `restart` and `delete_avd`. Deleting a running AVD
   shuts it down first and requires `confirm: true`.
+- The Device menu gained Restart, Rename…, Erase…, Delete…, and Delete AVD…,
+  with in-pane rename and destructive-confirmation dialogs. The dialogs consume
+  Escape/Tab so closing them does not interrupt the agent.
 
 ## 0.1.0 (2026-12-02)
 

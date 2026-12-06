@@ -70,7 +70,11 @@ Point `plugins` at the checkout's absolute path while developing. Run
 | **Home** / **Lock** | Press the hardware button (iOS) |
 | **Home** / **Back** / **Recents** | Android navigation |
 | **Rotate** | Rotate the device (iPhone Duo and physical devices only) |
+| **Restart** | Power-cycle the attached device |
 | **Shut down** | Power off the attached device |
+| **Rename…** | Change an iOS simulator’s display name |
+| **Erase…** / **Delete…** | Destroy an iOS simulator’s data or remove it entirely, after confirmation |
+| **Delete AVD…** | Remove an Android AVD and everything on it, after confirmation |
 | Device menu | Attach a device, boot a stopped AVD/simulator, or switch platforms |
 | **Add simulator** | Create an iOS simulator or Android AVD from an installed runtime/image; it boots in the background and attaches when ready |
 | **On-screen keyboard** | Hidden by default on attach so focusing a field does not resize the app between the AI’s screenshot and its next tap; `set_keyboard show` restores it |

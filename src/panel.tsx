@@ -2,6 +2,10 @@ import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show }
 import { usePlugin } from "@opencode/plugin/gui"
 import { AndroidStream } from "./android-view"
 import { AddSimulatorDialog } from "./add-simulator-dialog"
+import {
+  DeviceLifecycleDialog,
+  type DeviceLifecycleMode,
+} from "./device-lifecycle-dialog"
 import { AndroidVideoStream } from "./android-video-view"
 import {
   mergeCreationChoices,
@@ -289,6 +293,14 @@ export function SimulatorPanel(props: { sessionID?: string }) {
   const [addLoading, setAddLoading] = createSignal(false)
   const [addSubmitting, setAddSubmitting] = createSignal(false)
   const [addError, setAddError] = createSignal<string>()
+  const [lifecycle, setLifecycle] = createSignal<{
+    mode: DeviceLifecycleMode
+    deviceName: string
+    udid?: string
+    id: string
+  }>()
+  const [lifecycleSubmitting, setLifecycleSubmitting] = createSignal(false)
+  const [lifecycleError, setLifecycleError] = createSignal<string>()
 
   let stageElement: HTMLDivElement | undefined
   let disposed = false
@@ -673,6 +685,70 @@ export function SimulatorPanel(props: { sessionID?: string }) {
     })
   }
 
+  function openLifecycle(mode: DeviceLifecycleMode): void {
+    const device = attached()
+    if (!device) return
+    setPickerOpen(false)
+    setAddOpen(false)
+    setMenu(undefined)
+    setSubmenu(undefined)
+    setLifecycleError(undefined)
+    setLifecycleSubmitting(false)
+    setLifecycle({
+      mode,
+      deviceName: device.name,
+      ...(device.udid ? { udid: device.udid } : {}),
+      id: device.id,
+    })
+  }
+
+  function closeLifecycle(): void {
+    if (lifecycleSubmitting()) return
+    setLifecycle(undefined)
+    setLifecycleError(undefined)
+  }
+
+  function submitLifecycle(name?: string): void {
+    const dialog = lifecycle()
+    if (!dialog || lifecycleSubmitting()) return
+    const udid = dialog.udid ?? attached()?.udid
+    setLifecycleSubmitting(true)
+    setLifecycleError(undefined)
+    const request =
+      dialog.mode === "rename"
+        ? client().rename({
+            ...(udid ? { udid } : {}),
+            name: name ?? dialog.deviceName,
+          })
+        : dialog.mode === "erase"
+          ? client().erase({ ...(udid ? { udid } : {}) })
+          : dialog.mode === "delete"
+            ? client().deleteDevice({ ...(udid ? { udid } : {}) })
+            : client().deleteAvd({ name: dialog.id })
+    void request
+      .then(async (next) => {
+        if (isState(next)) setState(next)
+        setLifecycle(undefined)
+        setLifecycleSubmitting(false)
+        setFrame(undefined)
+        ctx.toast.show({
+          title: {
+            rename: "Simulator renamed",
+            erase: "Simulator erased",
+            delete: "Simulator deleted",
+            delete_avd: "Android emulator deleted",
+          }[dialog.mode],
+          description: dialog.deviceName,
+        })
+        await loadDevices()
+        await refreshState()
+      })
+      .catch((cause) => {
+        setLifecycleError(errorText(cause))
+        setLifecycleSubmitting(false)
+      })
+  }
+
   function captureScreenshot(open: boolean): void {
     if (!attached() || busy()) return
     void perform(async () => {
@@ -728,6 +804,7 @@ export function SimulatorPanel(props: { sessionID?: string }) {
   function openAddSimulator(): void {
     setPickerOpen(false)
     setMenu(undefined)
+    setLifecycle(undefined)
     const platform = isAndroid() ? "android" : "ios"
     setAddPlatform(platform)
     setAddChoices(undefined)
@@ -1449,6 +1526,49 @@ export function SimulatorPanel(props: { sessionID?: string }) {
                 <span>Shut down</span>
               </button>
               <div class="oc-sim-menu-divider" />
+              <Show
+                when={isAndroid()}
+                fallback={
+                  <>
+                    <button
+                      type="button"
+                      class="oc-sim-menu-item"
+                      disabled={busy()}
+                      onClick={() => runMenu(() => openLifecycle("rename"))}
+                    >
+                      <span>Rename…</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="oc-sim-menu-item"
+                      disabled={busy()}
+                      onClick={() => runMenu(() => openLifecycle("erase"))}
+                    >
+                      <span>Erase…</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="oc-sim-menu-item"
+                      disabled={busy()}
+                      onClick={() => runMenu(() => openLifecycle("delete"))}
+                    >
+                      <span>Delete…</span>
+                    </button>
+                  </>
+                }
+              >
+                <button
+                  type="button"
+                  class="oc-sim-menu-item"
+                  disabled={busy()}
+                  onClick={() =>
+                    runMenu(() => openLifecycle("delete_avd"))
+                  }
+                >
+                  <span>Delete AVD…</span>
+                </button>
+              </Show>
+              <div class="oc-sim-menu-divider" />
             </Show>
             <Show
               when={isAndroid()}
@@ -1875,6 +1995,16 @@ export function SimulatorPanel(props: { sessionID?: string }) {
           setAddOpen(false)
           openSimulatorApp()
         }}
+      />
+
+      <DeviceLifecycleDialog
+        open={lifecycle() !== undefined}
+        mode={lifecycle()?.mode ?? "rename"}
+        deviceName={lifecycle()?.deviceName ?? ""}
+        submitting={lifecycleSubmitting()}
+        error={lifecycleError()}
+        onClose={closeLifecycle}
+        onSubmit={submitLifecycle}
       />
     </div>
   )

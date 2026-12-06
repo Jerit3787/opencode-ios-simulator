@@ -13,5 +13,6 @@ path = "src/main.rs"
 
 [dependencies]
 serde_json.workspace = true
+sim-android = { path = "../sim-android" }
 sim-hid = { path = "../sim-hid" }
 sim-protocol = { path = "../sim-protocol" }

@@ -2,6 +2,7 @@ import { EventEmitter } from "node:events"
 import { PassThrough } from "node:stream"
 import { describe, expect, it, vi } from "vitest"
 import {
+  nativeScrcpyArgs,
   nativeScrcpyBinary,
   startNativeScrcpy,
   type NativeScrcpySpawn,
@@ -62,10 +63,15 @@ function options(overrides: Partial<ScrcpyOptions> = {}): ScrcpyOptions {
 }
 
 describe("Rust scrcpy sidecar adapter", () => {
-  it("selects the binary from the environment", () => {
+  it("selects the binary and argv from the environment", () => {
     expect(nativeScrcpyBinary({ IOS_SIM_SCRCPY_BIN: " /tmp/sidecar " })).toBe("/tmp/sidecar")
     expect(nativeScrcpyBinary({ IOS_SIM_SCRCPY_BIN: "  " })).toBeUndefined()
     expect(nativeScrcpyBinary({})).toBeUndefined()
+    expect(nativeScrcpyArgs({ IOS_SIM_SCRCPY_ARGS: " android  scrcpy " })).toEqual([
+      "android",
+      "scrcpy",
+    ])
+    expect(nativeScrcpyArgs({})).toEqual([])
   })
 
   it("passes the scaled size and starts after ready", async () => {
@@ -73,6 +79,7 @@ describe("Rust scrcpy sidecar adapter", () => {
     const calls: Array<{ command: string; args: string[] }> = []
     const start = startNativeScrcpy(options({ width: 360 }), {
       binary: "/bin/sidecar",
+      args: ["android", "scrcpy"],
       spawn: fakeSpawn(child, calls),
     })
     child.stderr.write(hello)
@@ -81,6 +88,8 @@ describe("Rust scrcpy sidecar adapter", () => {
 
     expect(calls[0]?.command).toBe("/bin/sidecar")
     expect(calls[0]?.args).toEqual([
+      "android",
+      "scrcpy",
       "--adb",
       "adb",
       "--serial",

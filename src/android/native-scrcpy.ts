@@ -17,6 +17,12 @@ export function nativeScrcpyBinary(env: NodeJS.ProcessEnv = process.env): string
   return env.IOS_SIM_SCRCPY_BIN?.trim() || undefined
 }
 
+/** Extra argv for a multi-call binary, e.g. `android scrcpy`. */
+export function nativeScrcpyArgs(env: NodeJS.ProcessEnv = process.env): string[] {
+  const value = env.IOS_SIM_SCRCPY_ARGS?.trim()
+  return value ? value.split(/\s+/).filter(Boolean) : []
+}
+
 type NativeEvent = {
   event?: string
   protocol?: number
@@ -28,6 +34,7 @@ type NativeEvent = {
 
 export type NativeScrcpyDeps = {
   binary?: string
+  args?: string[]
   spawn?: NativeScrcpySpawn
   readyTimeoutMs?: number
   killTimeoutMs?: number
@@ -46,6 +53,7 @@ export async function startNativeScrcpy(
   const binary = deps.binary ?? nativeScrcpyBinary()
   if (!binary) throw new Error("IOS_SIM_SCRCPY_BIN isn't set.")
   const spawnChild = deps.spawn ?? spawn
+  const prefix = deps.args ?? nativeScrcpyArgs()
   const width = Math.max(1, Math.round(options.width))
   const height = Math.max(
     1,
@@ -54,6 +62,7 @@ export async function startNativeScrcpy(
   const child = spawnChild(
     binary,
     [
+      ...prefix,
       "--adb",
       options.adbPath,
       "--serial",

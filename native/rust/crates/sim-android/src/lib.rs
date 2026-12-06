@@ -8,6 +8,10 @@
 //!
 //! The binary (`sim-android-scrcpy`) is a thin wrapper around [`session`].
 
+mod entry;
+
+pub use entry::run;
+
 pub mod adb;
 pub mod cli;
 pub mod events;

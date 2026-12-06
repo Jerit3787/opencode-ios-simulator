@@ -11,12 +11,12 @@ Usage:
   opencode-sim-native --help               Show this help
   opencode-sim-native selftest             Check the protocol implementation
   opencode-sim-native hid --udid <udid>    Run the HID command loop
+  opencode-sim-native android scrcpy ...   Run the scrcpy sidecar
 
 Still to come:
   stream --udid <udid>
   duo-screen --udid <udid>
   accessibility --udid <udid>
-  android scrcpy --adb <path> --serial <serial>
 ";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,6 +25,7 @@ enum Command {
     Help,
     SelfTest,
     Hid(Vec<String>),
+    Android(Vec<String>),
     Unsupported(String),
 }
 
@@ -35,14 +36,20 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Command {
         Some("--protocol-version") => Command::ProtocolVersion,
         Some("selftest") => Command::SelfTest,
         Some("hid") => Command::Hid(args[1..].to_vec()),
+        Some("android") => match args.get(1).map(String::as_str) {
+            Some("scrcpy") => Command::Android(args[2..].to_vec()),
+            _ => Command::Unsupported("android".to_owned()),
+        },
         Some(other) => Command::Unsupported(other.to_owned()),
     }
 }
 
 fn hello() -> Hello {
+    let mut features = sim_protocol::default_hid_features();
+    features.push(sim_android::FEATURE_SCRCPY.to_owned());
     Hello::new(env!("CARGO_PKG_VERSION"), git_commit())
-        .with_features(sim_protocol::default_hid_features())
-        .with_scrcpy(Vec::new())
+        .with_features(features)
+        .with_scrcpy(vec![sim_android::SCRCPY_VERSION.to_owned()])
 }
 
 fn git_commit() -> String {
@@ -93,6 +100,7 @@ fn run(args: impl IntoIterator<Item = String>) -> i32 {
             if ok { 0 } else { 5 }
         }
         Command::Hid(args) => i32::from(sim_hid::run(args)),
+        Command::Android(args) => i32::from(sim_android::run(args)),
         Command::Unsupported(name) => {
             eprintln!(
                 "opencode-sim-native: {name} is not implemented in this build; use the legacy helper"
@@ -123,8 +131,21 @@ mod tests {
             Command::Hid(vec!["--udid".into(), "UDID".into()])
         );
         assert_eq!(
+            parse_args(vec![
+                "android".into(),
+                "scrcpy".into(),
+                "--adb".into(),
+                "adb".into()
+            ]),
+            Command::Android(vec!["--adb".into(), "adb".into()])
+        );
+        assert_eq!(
             parse_args(vec!["stream".into()]),
             Command::Unsupported("stream".into())
+        );
+        assert_eq!(
+            parse_args(vec!["android".into(), "gRPC".into()]),
+            Command::Unsupported("android".into())
         );
     }
 
@@ -136,14 +157,12 @@ mod tests {
     }
 
     #[test]
-    fn hello_reports_the_hid_features() {
+    fn hello_reports_the_implemented_features() {
         let value = hello().to_value();
         assert_eq!(value["protocol"], serde_json::json!(PROTOCOL_VERSION));
-        assert!(
-            value["features"]
-                .as_array()
-                .unwrap()
-                .contains(&serde_json::json!("hid.touch"))
-        );
+        let features = value["features"].as_array().unwrap();
+        assert!(features.contains(&serde_json::json!("hid.touch")));
+        assert!(features.contains(&serde_json::json!("android.scrcpy")));
+        assert_eq!(value["scrcpy"], serde_json::json!(["4.0"]));
     }
 }

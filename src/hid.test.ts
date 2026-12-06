@@ -1,6 +1,6 @@
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
-import { hidHelperPath } from "./hid"
+import { hidHelperArgs, hidHelperPath } from "./hid"
 
 describe("HID helper selection", () => {
   it("defaults to the bundled Swift helper", () => {
@@ -15,5 +15,14 @@ describe("HID helper selection", () => {
     expect(hidHelperPath({ IOS_SIM_HID_BIN: "  " }).endsWith(join("bin", "ios-sim-hid"))).toBe(
       true,
     )
+  })
+
+  it("passes extra argv for a multi-call binary", () => {
+    expect(hidHelperArgs({ IOS_SIM_HID_ARGS: " hid " })).toEqual(["hid"])
+    expect(hidHelperArgs({ IOS_SIM_HID_ARGS: "hid --verbose" })).toEqual([
+      "hid",
+      "--verbose",
+    ])
+    expect(hidHelperArgs({})).toEqual([])
   })
 })

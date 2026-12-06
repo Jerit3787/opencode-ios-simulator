@@ -35,6 +35,9 @@
   "scripts": {
     "build": "vite build",
     "build:hid": "node scripts/build-hid.mjs",
+    "build:rust": "node scripts/build-rust.mjs",
+    "build:rust:universal": "node scripts/build-rust.mjs --universal",
+    "test:rust": "cargo test --manifest-path native/rust/Cargo.toml --workspace --locked",
     "watch": "vite build --watch",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

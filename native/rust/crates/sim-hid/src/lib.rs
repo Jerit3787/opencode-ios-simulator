@@ -1,6 +1,11 @@
 //! The `ios-sim-hid` command loop, backend trait, and legacy-compatible
 //! operation semantics.
 
+mod backend;
+mod entry;
+
+pub use entry::run;
+
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::Duration;

@@ -1,0 +1,45 @@
+name: Rust
+
+on:
+  push:
+    paths:
+      - "native/rust/**"
+      - ".github/workflows/rust.yml"
+  pull_request:
+    paths:
+      - "native/rust/**"
+      - ".github/workflows/rust.yml"
+
+jobs:
+  test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native/rust
+      - name: Format
+        working-directory: native/rust
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        working-directory: native/rust
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Test
+        working-directory: native/rust
+        run: cargo test --workspace --locked
+
+  universal:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native/rust
+      - name: Build universal helpers
+        run: node scripts/build-rust.mjs --universal

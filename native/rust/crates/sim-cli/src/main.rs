@@ -10,9 +10,9 @@ Usage:
   opencode-sim-native --protocol-version   Print the protocol handshake
   opencode-sim-native --help               Show this help
   opencode-sim-native selftest             Check the protocol implementation
+  opencode-sim-native hid --udid <udid>    Run the HID command loop
 
-Subcommands (added as their features land):
-  hid --udid <udid>
+Still to come:
   stream --udid <udid>
   duo-screen --udid <udid>
   accessibility --udid <udid>
@@ -24,24 +24,24 @@ enum Command {
     ProtocolVersion,
     Help,
     SelfTest,
+    Hid(Vec<String>),
     Unsupported(String),
 }
 
 fn parse_args(args: impl IntoIterator<Item = String>) -> Command {
-    let mut args = args.into_iter();
-    match args.next().as_deref() {
+    let args: Vec<String> = args.into_iter().collect();
+    match args.first().map(String::as_str) {
         None | Some("--help" | "-h") => Command::Help,
         Some("--protocol-version") => Command::ProtocolVersion,
         Some("selftest") => Command::SelfTest,
+        Some("hid") => Command::Hid(args[1..].to_vec()),
         Some(other) => Command::Unsupported(other.to_owned()),
     }
 }
 
 fn hello() -> Hello {
-    // The HID subcommand is not wired yet, so advertise no features. A caller
-    // that sees an empty feature list must stay on the legacy Swift helpers.
     Hello::new(env!("CARGO_PKG_VERSION"), git_commit())
-        .with_features(Vec::new())
+        .with_features(sim_protocol::default_hid_features())
         .with_scrcpy(Vec::new())
 }
 
@@ -92,6 +92,7 @@ fn run(args: impl IntoIterator<Item = String>) -> i32 {
             println!("{report}");
             if ok { 0 } else { 5 }
         }
+        Command::Hid(args) => i32::from(sim_hid::run(args)),
         Command::Unsupported(name) => {
             eprintln!(
                 "opencode-sim-native: {name} is not implemented in this build; use the legacy helper"
@@ -118,8 +119,12 @@ mod tests {
         );
         assert_eq!(parse_args(vec!["selftest".into()]), Command::SelfTest);
         assert_eq!(
-            parse_args(vec!["hid".into()]),
-            Command::Unsupported("hid".into())
+            parse_args(vec!["hid".into(), "--udid".into(), "UDID".into()]),
+            Command::Hid(vec!["--udid".into(), "UDID".into()])
+        );
+        assert_eq!(
+            parse_args(vec!["stream".into()]),
+            Command::Unsupported("stream".into())
         );
     }
 
@@ -131,9 +136,14 @@ mod tests {
     }
 
     #[test]
-    fn hello_reports_the_protocol_and_no_unimplemented_features() {
+    fn hello_reports_the_hid_features() {
         let value = hello().to_value();
         assert_eq!(value["protocol"], serde_json::json!(PROTOCOL_VERSION));
-        assert_eq!(value["features"], serde_json::json!([]));
+        assert!(
+            value["features"]
+                .as_array()
+                .unwrap()
+                .contains(&serde_json::json!("hid.touch"))
+        );
     }
 }

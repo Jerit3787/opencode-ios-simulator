@@ -12,11 +12,11 @@ Usage:
   opencode-sim-native selftest             Check the protocol implementation
   opencode-sim-native hid --udid <udid>    Run the HID command loop
   opencode-sim-native android scrcpy ...   Run the scrcpy sidecar
+  opencode-sim-native accessibility ...    Run the accessibility helper
 
 Still to come:
   stream --udid <udid>
   duo-screen --udid <udid>
-  accessibility --udid <udid>
 ";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,6 +26,7 @@ enum Command {
     SelfTest,
     Hid(Vec<String>),
     Android(Vec<String>),
+    Accessibility(Vec<String>),
     Unsupported(String),
 }
 
@@ -40,6 +41,7 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Command {
             Some("scrcpy") => Command::Android(args[2..].to_vec()),
             _ => Command::Unsupported("android".to_owned()),
         },
+        Some("accessibility") => Command::Accessibility(args[1..].to_vec()),
         Some(other) => Command::Unsupported(other.to_owned()),
     }
 }
@@ -47,6 +49,11 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Command {
 fn hello() -> Hello {
     let mut features = sim_protocol::default_hid_features();
     features.push(sim_android::FEATURE_SCRCPY.to_owned());
+    features.extend(
+        sim_accessibility::protocol::ACCESSIBILITY_FEATURES
+            .iter()
+            .map(|feature| (*feature).to_owned()),
+    );
     Hello::new(env!("CARGO_PKG_VERSION"), git_commit())
         .with_features(features)
         .with_scrcpy(vec![sim_android::SCRCPY_VERSION.to_owned()])
@@ -101,6 +108,7 @@ fn run(args: impl IntoIterator<Item = String>) -> i32 {
         }
         Command::Hid(args) => i32::from(sim_hid::run(args)),
         Command::Android(args) => i32::from(sim_android::run(args)),
+        Command::Accessibility(args) => i32::from(sim_accessibility::cli::run(args)),
         Command::Unsupported(name) => {
             eprintln!(
                 "opencode-sim-native: {name} is not implemented in this build; use the legacy helper"
@@ -140,6 +148,15 @@ mod tests {
             Command::Android(vec!["--adb".into(), "adb".into()])
         );
         assert_eq!(
+            parse_args(vec![
+                "accessibility".into(),
+                "--udid".into(),
+                "UDID".into(),
+                "doctor".into()
+            ]),
+            Command::Accessibility(vec!["--udid".into(), "UDID".into(), "doctor".into()])
+        );
+        assert_eq!(
             parse_args(vec!["stream".into()]),
             Command::Unsupported("stream".into())
         );
@@ -163,6 +180,7 @@ mod tests {
         let features = value["features"].as_array().unwrap();
         assert!(features.contains(&serde_json::json!("hid.touch")));
         assert!(features.contains(&serde_json::json!("android.scrcpy")));
+        assert!(features.contains(&serde_json::json!("accessibility.ax")));
         assert_eq!(value["scrcpy"], serde_json::json!(["5.0.1"]));
     }
 }

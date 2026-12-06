@@ -228,7 +228,8 @@ user-facing setting until the packaging phase.
   search field, and passed 16/16 serve checks. The TypeScript manager now has
   a `RustAx` client and a canary backend behind `IOS_SIM_AX_BIN`; AXe remains
   the default and the fallback. A live manager test passed describe → ref tap
-  through the real client.
+  through the real client. `opencode-sim-native accessibility` now dispatches
+  the same helper (`IOS_SIM_AX_ARGS=accessibility`).
 - **Phase 5 — build pipeline started.** `scripts/build-rust.mjs` builds the
   host products or a universal `arm64 + x86_64` set, ad-hoc signs them, and the
   macOS CI workflow runs fmt, clippy, workspace tests, and the universal build.

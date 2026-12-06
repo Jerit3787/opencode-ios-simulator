@@ -265,6 +265,7 @@ IOS_SIM_HID_ARGS=hid
 IOS_SIM_SCRCPY_BIN="$PWD/native/rust/target/universal/release/opencode-sim-native" \
 IOS_SIM_SCRCPY_ARGS="android scrcpy"
 IOS_SIM_AX_BIN="$PWD/native/rust/target/universal/release/ios-sim-ax"
+# or: IOS_SIM_AX_BIN=".../opencode-sim-native" IOS_SIM_AX_ARGS=accessibility
 ```
 
 On an iPhone Duo, taps and swipes are delivered to the active panel's own simulator touchscreen, screenshots follow the lit panel, and the live pane preview follows the lit panel through a direct VideoToolbox H.264 stream from its IOSurface (about 58-60 fps). The fragmented-MP4 fallback used by renderers without WebCodecs follows the same panel; ffmpeg is only needed for that fallback.

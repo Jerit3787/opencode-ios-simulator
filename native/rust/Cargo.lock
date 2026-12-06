@@ -207,6 +207,7 @@ name = "opencode-sim-native"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+ "sim-accessibility",
  "sim-android",
  "sim-hid",
  "sim-protocol",

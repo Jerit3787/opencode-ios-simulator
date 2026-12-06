@@ -40,7 +40,9 @@
 - Added the Rust accessibility helper (`ios-sim-ax`): 64 tests, AXe-matching
   243/243 Home and 136/136 General trees, ref/label taps, US-ASCII typing,
   screenshots, and a 16/16 JSONL serve check. `IOS_SIM_AX_BIN` opts the
-  TypeScript manager into it; AXe remains the default and fallback.
+  TypeScript manager into it; AXe remains the default and fallback. The
+  multi-call binary exposes it as `opencode-sim-native accessibility`
+  (`IOS_SIM_AX_ARGS=accessibility`).
 - Fixed a long tap stall in the Rust accessibility helper: replacement-capture
   settling is now capped at 15 seconds instead of retrying for minutes when an
   app launch never produces a stable tree.

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest"
 import {
   RustAx,
   RustAxError,
+  rustAxArgs,
   rustAxBinary,
   rustAxFallbackEligible,
   type RustAxSpawn,
@@ -36,7 +37,7 @@ function tick(): Promise<void> {
   return new Promise((resolve) => setImmediate(resolve))
 }
 
-async function started() {
+async function started(args: string[] = []) {
   const child = fakeChild()
   const calls: Array<{ command: string; args: string[] }> = []
   let input = ""
@@ -47,7 +48,7 @@ async function started() {
     calls.push({ command, args })
     return child
   }) as unknown as RustAxSpawn
-  const client = new RustAx("UDID", "/bin/ios-sim-ax", spawn)
+  const client = new RustAx("UDID", "/bin/ios-sim-ax", spawn, args)
   child.stdout.write(`${JSON.stringify(hello)}\n`)
   await client.ready()
   const request = async (): Promise<Record<string, unknown>> => {
@@ -58,16 +59,24 @@ async function started() {
 }
 
 describe("Rust accessibility client", () => {
-  it("selects the helper from the environment", () => {
+  it("selects the helper and argv from the environment", () => {
     expect(rustAxBinary({ IOS_SIM_AX_BIN: " /tmp/ios-sim-ax " })).toBe("/tmp/ios-sim-ax")
     expect(rustAxBinary({})).toBeUndefined()
     expect(rustAxBinary({ IOS_SIM_AX_BIN: "  " })).toBeUndefined()
+    expect(rustAxArgs({ IOS_SIM_AX_ARGS: " accessibility " })).toEqual(["accessibility"])
+    expect(rustAxArgs({})).toEqual([])
   })
 
   it("starts the long-lived serve process and completes the handshake", async () => {
-    const { calls, client } = await started()
+    const { calls, client } = await started(["accessibility"])
     expect(calls[0]?.command).toBe("/bin/ios-sim-ax")
-    expect(calls[0]?.args).toEqual(["--udid", "UDID", "serve", "--stdio"])
+    expect(calls[0]?.args).toEqual([
+      "accessibility",
+      "--udid",
+      "UDID",
+      "serve",
+      "--stdio",
+    ])
     client.dispose()
   })
 

@@ -59,6 +59,12 @@ export function rustAxBinary(env: NodeJS.ProcessEnv = process.env): string | und
   return env.IOS_SIM_AX_BIN?.trim() || undefined
 }
 
+/** Extra argv for a multi-call binary, e.g. `accessibility`. */
+export function rustAxArgs(env: NodeJS.ProcessEnv = process.env): string[] {
+  const value = env.IOS_SIM_AX_ARGS?.trim()
+  return value ? value.split(/\s+/).filter(Boolean) : []
+}
+
 /** Only fall back to AXe when the Rust helper did not already send input. */
 export function rustAxFallbackEligible(error: unknown): boolean {
   if (!(error instanceof RustAxError) || error.sentInput) return false
@@ -130,6 +136,7 @@ export class RustAx {
     udid: string,
     binary: string,
     spawnChild: RustAxSpawn = spawn,
+    args: string[] = rustAxArgs(),
   ) {
     this.udid = udid
     this.readyPromise = new Promise<void>((resolve, reject) => {
@@ -138,7 +145,7 @@ export class RustAx {
     })
     void this.readyPromise.catch(() => undefined)
 
-    this.child = spawnChild(binary, ["--udid", udid, "serve", "--stdio"], {
+    this.child = spawnChild(binary, [...args, "--udid", udid, "serve", "--stdio"], {
       stdio: ["pipe", "pipe", "pipe"],
     })
     this.child.stdout.on("data", (chunk: Buffer) => this.onData(chunk))

@@ -2,7 +2,6 @@
 //! TypeScript client uses `serve --stdio`.
 
 use std::io::{self, Read};
-use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
@@ -104,13 +103,13 @@ fn next_value(args: &mut impl Iterator<Item = String>, option: &str) -> Result<S
         .ok_or_else(|| AxError::protocol(format!("{option} needs a value")))
 }
 
-pub fn run(args: impl IntoIterator<Item = String>) -> ExitCode {
+pub fn run(args: impl IntoIterator<Item = String>) -> u8 {
     let cli = match Cli::parse(args) {
         Ok(cli) => cli,
         Err(error) => {
             eprintln!("ios-sim-ax: {error}");
             print_json(&json!({"ok": false, "error": error.to_value()}));
-            return ExitCode::from(2);
+            return 2;
         }
     };
 
@@ -128,16 +127,12 @@ pub fn run(args: impl IntoIterator<Item = String>) -> ExitCode {
             }),
         );
         print_json(&metadata);
-        return ExitCode::SUCCESS;
+        return 0;
     }
 
     if cli.help || cli.command.is_none() {
         usage();
-        return if cli.help {
-            ExitCode::SUCCESS
-        } else {
-            ExitCode::from(2)
-        };
+        return if cli.help { 0 } else { 2 };
     }
 
     let command = cli.command.as_deref().unwrap_or_default();
@@ -155,7 +150,7 @@ pub fn run(args: impl IntoIterator<Item = String>) -> ExitCode {
                 }
             };
             let code = crate::serve::run(udid);
-            return ExitCode::from(u8::try_from(code).unwrap_or(1));
+            return u8::try_from(code).unwrap_or(1);
         }
         "hello" => hello(&cli),
         other => Err(AxError::protocol(format!("unknown command {other:?}"))),
@@ -164,7 +159,7 @@ pub fn run(args: impl IntoIterator<Item = String>) -> ExitCode {
     match result {
         Ok(value) => {
             print_json(&value);
-            ExitCode::SUCCESS
+            0
         }
         Err(error) => fail(&error),
     }
@@ -258,10 +253,10 @@ fn hello(cli: &Cli) -> Result<Value, AxError> {
     ))
 }
 
-fn fail(error: &AxError) -> ExitCode {
+fn fail(error: &AxError) -> u8 {
     eprintln!("ios-sim-ax: {error}");
     print_json(&json!({"ok": false, "error": error.to_value()}));
-    ExitCode::from(u8::try_from(process_exit_code(error)).unwrap_or(1))
+    u8::try_from(process_exit_code(error)).unwrap_or(1)
 }
 
 fn print_json(value: &Value) {

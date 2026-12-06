@@ -368,6 +368,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "sim-stream"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "sim-core",
+ "thiserror",
+]
+
+[[package]]
 name = "sim-xpc"
 version = "0.1.0"
 dependencies = [

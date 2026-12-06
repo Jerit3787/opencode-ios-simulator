@@ -219,6 +219,13 @@ user-facing setting until the packaging phase.
   multi-call `opencode-sim-native hid` passed the same live client test with
   `IOS_SIM_HID_ARGS=hid`. The Swift helper remains the default;
   `IOS_SIM_HID_BIN` selects Rust.
+- **Phase 3 — iOS stream done and live-verified; Duo still Swift.** `sim-stream`
+  implements CoreSimulator display/IOSurface capture and VideoToolbox H.264,
+  with 16 tests. Live output: 358 frames at 604×1312, 58.9 fps, 0 drops, valid
+  Annex-B NALs, `ffprobe`/`ffmpeg` clean, and no AXe link. `IOS_SIM_STREAM_BIN`
+  selects it for Annex-B; fMP4 and Duo selected-display streaming stay on the
+  Swift helper. A live `SimulatorStream` HTTP test passed through the real
+  `/stream.h264` endpoint.
 - **Phase 2 — helper done and live-verified; TypeScript integration pending.**
   `sim-accessibility` implements the `AXPTranslator`/`sendAccessibilityRequest`
   bridge with `clientType=2`, 64 tests, snapshot/ref validation, ref and label

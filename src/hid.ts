@@ -22,6 +22,11 @@ export function hidHelperArgs(env: NodeJS.ProcessEnv = process.env): string[] {
 }
 
 export const streamHelperPath = join(root, "bin", "ios-sim-stream")
+
+/** Annex-B can use the Rust stream; fMP4 remains on the Swift helper. */
+export function streamBinaryPath(env: NodeJS.ProcessEnv = process.env): string {
+  return env.IOS_SIM_STREAM_BIN?.trim() || streamHelperPath
+}
 export const duoTouchHelperPath = join(root, "bin", "duo-touch-helper")
 export const duoScreenHelperPath = join(root, "bin", "duo-screen-helper")
 const buildScript = join(root, "scripts", "build-hid.mjs")
@@ -54,8 +59,10 @@ export function nativeEnvironment(): NodeJS.ProcessEnv {
 
 export async function ensureHidBinary(): Promise<boolean> {
   const binary = hidHelperPath()
+  const stream = streamBinaryPath()
   if (
     existsSync(binary) &&
+    existsSync(stream) &&
     existsSync(streamHelperPath) &&
     existsSync(duoTouchHelperPath) &&
     existsSync(duoScreenHelperPath)
@@ -69,6 +76,7 @@ export async function ensureHidBinary(): Promise<boolean> {
     })
     return (
       existsSync(binary) &&
+      existsSync(stream) &&
       existsSync(streamHelperPath) &&
       existsSync(duoTouchHelperPath) &&
       existsSync(duoScreenHelperPath)

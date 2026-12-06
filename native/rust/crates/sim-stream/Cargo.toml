@@ -1,0 +1,17 @@
+[package]
+name = "sim-stream"
+description = "Rust-native ios-sim-stream replacement: CoreSimulator display capture and VideoToolbox H.264"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "ios-sim-stream"
+path = "src/main.rs"
+
+[dependencies]
+libc = "0.2"
+sim-core = { path = "../sim-core" }
+thiserror.workspace = true

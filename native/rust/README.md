@@ -37,6 +37,9 @@ Implemented so far:
 - `sim-xpc`, `sim-core`, `sim-hid` — CoreSimulator/DTUHID input. Live-verified
   through the real TypeScript HID client on a throwaway iPhone simulator, both
   as the standalone `ios-sim-hid` and as `opencode-sim-native hid`.
+- `sim-stream` — CoreSimulator display/IOSurface capture and VideoToolbox
+  H.264 Annex-B. Live-verified at 604×1312, 58.9 fps with zero drops and no AXe
+  link. Annex-B only; fMP4/Duo remain on the Swift helper.
 - `sim-android` — scrcpy 5.0.1 session and demux, with fake-adb integration
   tests and a live `planner_phone_17` run (49 frames, clean cleanup).
 - `sim-accessibility` — private AX tree, snapshots/refs, ref/label taps,
@@ -44,9 +47,8 @@ Implemented so far:
   against AXe on a throwaway iPhone simulator (64 tests). The TypeScript
   manager can use it through `IOS_SIM_AX_BIN`; AXe remains the default.
 
-`sim-stream` and `sim-duo` are still pending. The legacy Swift, AXe, and Java
-paths remain the defaults until each Rust feature has a full release cycle of
-live use.
+`sim-duo` is still pending. The legacy Swift, AXe, and Java paths remain the
+defaults until each Rust feature has a full release cycle of live use.
 
 ## Try the Rust HID helper
 

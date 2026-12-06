@@ -257,11 +257,12 @@ cargo build --manifest-path native/rust/Cargo.toml -p sim-hid
 IOS_SIM_HID_BIN="$PWD/native/rust/target/debug/ios-sim-hid" npm test
 ```
 
-`IOS_SIM_HID_BIN`, `IOS_SIM_SCRCPY_BIN`, and `IOS_SIM_AX_BIN` opt into the Rust HID, scrcpy, and accessibility sidecars; the Swift, Java, and AXe paths remain the defaults until each slice has a full release cycle of live use. The Rust accessibility backend currently covers the native tree, ref/label taps, US-ASCII typing, and screenshots; AXe remains the fallback for web content, Duo, non-US layouts, and gestures. To use the single multi-call binary instead of the standalone HID helper, set `IOS_SIM_HID_ARGS=hid`:
+`IOS_SIM_HID_BIN`, `IOS_SIM_STREAM_BIN`, `IOS_SIM_SCRCPY_BIN`, and `IOS_SIM_AX_BIN` opt into the Rust HID, Annex-B stream, scrcpy, and accessibility sidecars; the Swift, Java, and AXe paths remain the defaults until each slice has a full release cycle of live use. The Rust stream is Annex-B only; the fMP4 fallback stays on the Swift helper. The Rust accessibility backend covers the native tree, ref/label taps, US-ASCII typing, and screenshots; AXe remains the fallback for web content, Duo, non-US layouts, and gestures. To use the single multi-call binary instead of the standalone HID helper, set `IOS_SIM_HID_ARGS=hid`:
 
 ```sh
 IOS_SIM_HID_BIN="$PWD/native/rust/target/universal/release/opencode-sim-native" \
 IOS_SIM_HID_ARGS=hid
+IOS_SIM_STREAM_BIN="$PWD/native/rust/target/universal/release/ios-sim-stream"
 IOS_SIM_SCRCPY_BIN="$PWD/native/rust/target/universal/release/opencode-sim-native" \
 IOS_SIM_SCRCPY_ARGS="android scrcpy"
 IOS_SIM_AX_BIN="$PWD/native/rust/target/universal/release/ios-sim-ax"

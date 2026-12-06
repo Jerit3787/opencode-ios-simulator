@@ -1,6 +1,6 @@
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
-import { hidHelperArgs, hidHelperPath } from "./hid"
+import { hidHelperArgs, hidHelperPath, streamBinaryPath } from "./hid"
 
 describe("HID helper selection", () => {
   it("defaults to the bundled Swift helper", () => {
@@ -24,5 +24,12 @@ describe("HID helper selection", () => {
       "--verbose",
     ])
     expect(hidHelperArgs({})).toEqual([])
+  })
+
+  it("selects the Rust Annex-B stream and leaves fMP4 on the bundled helper", () => {
+    expect(streamBinaryPath({ IOS_SIM_STREAM_BIN: " /tmp/ios-sim-stream " })).toBe(
+      "/tmp/ios-sim-stream",
+    )
+    expect(streamBinaryPath({}).endsWith(join("bin", "ios-sim-stream"))).toBe(true)
   })
 })

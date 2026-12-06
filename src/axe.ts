@@ -226,14 +226,6 @@ export async function axeTapRef(
   )
 }
 
-export type AxeServeReply = {
-  capture?: {
-    snapshotID?: string
-    rows?: unknown[]
-    screen?: number[]
-  }
-}
-
 export class AxeServe {
   private child: ChildProcessWithoutNullStreams
   private pending: Pending[] = []
@@ -402,7 +394,7 @@ export class AxeServe {
     return this.send("rotate", `rotate ${direction}`, 30_000)
   }
 
-  describe(agent: boolean): Promise<AxeServeReply> {
+  describe(agent: boolean): Promise<unknown> {
     return this.send(
       "describe",
       agent ? "describe-ui --agent --view reading" : "describe-ui --minimal-keys",

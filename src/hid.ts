@@ -27,6 +27,12 @@ export const streamHelperPath = join(root, "bin", "ios-sim-stream")
 export function streamBinaryPath(env: NodeJS.ProcessEnv = process.env): string {
   return env.IOS_SIM_STREAM_BIN?.trim() || streamHelperPath
 }
+
+/** Extra argv for a multi-call binary, e.g. `stream`. */
+export function streamBinaryArgs(env: NodeJS.ProcessEnv = process.env): string[] {
+  const value = env.IOS_SIM_STREAM_ARGS?.trim()
+  return value ? value.split(/\s+/).filter(Boolean) : []
+}
 export const duoTouchHelperPath = join(root, "bin", "duo-touch-helper")
 export const duoScreenHelperPath = join(root, "bin", "duo-screen-helper")
 const buildScript = join(root, "scripts", "build-hid.mjs")

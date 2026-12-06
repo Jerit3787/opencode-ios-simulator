@@ -263,6 +263,7 @@ IOS_SIM_HID_BIN="$PWD/native/rust/target/debug/ios-sim-hid" npm test
 IOS_SIM_HID_BIN="$PWD/native/rust/target/universal/release/opencode-sim-native" \
 IOS_SIM_HID_ARGS=hid
 IOS_SIM_STREAM_BIN="$PWD/native/rust/target/universal/release/ios-sim-stream"
+# or: IOS_SIM_STREAM_BIN=".../opencode-sim-native" IOS_SIM_STREAM_ARGS=stream
 IOS_SIM_SCRCPY_BIN="$PWD/native/rust/target/universal/release/opencode-sim-native" \
 IOS_SIM_SCRCPY_ARGS="android scrcpy"
 IOS_SIM_AX_BIN="$PWD/native/rust/target/universal/release/ios-sim-ax"

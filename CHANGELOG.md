@@ -49,7 +49,8 @@
 - Added the Rust H.264 stream (`ios-sim-stream`): CoreSimulator IOSurface
   capture + VideoToolbox Annex-B output, live-verified at 604×1312 / 58.9 fps
   with zero drops and no AXe link. `IOS_SIM_STREAM_BIN` opts in; fMP4 and Duo
-  selected-display streaming stay on the Swift helper.
+  selected-display streaming stay on the Swift helper. The multi-call binary
+  exposes it as `opencode-sim-native stream` (`IOS_SIM_STREAM_ARGS=stream`).
 - Fixed slow animations. The installed CoreSimulator runtime ignores the
   helper's string-based `setCADebugOption:` call, so the toggle was a silent
   no-op. It now writes the guest UIKit default and posts its Darwin

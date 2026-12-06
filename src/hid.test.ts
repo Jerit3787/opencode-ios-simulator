@@ -1,6 +1,11 @@
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
-import { hidHelperArgs, hidHelperPath, streamBinaryPath } from "./hid"
+import {
+  hidHelperArgs,
+  hidHelperPath,
+  streamBinaryArgs,
+  streamBinaryPath,
+} from "./hid"
 
 describe("HID helper selection", () => {
   it("defaults to the bundled Swift helper", () => {
@@ -31,5 +36,7 @@ describe("HID helper selection", () => {
       "/tmp/ios-sim-stream",
     )
     expect(streamBinaryPath({}).endsWith(join("bin", "ios-sim-stream"))).toBe(true)
+    expect(streamBinaryArgs({ IOS_SIM_STREAM_ARGS: " stream " })).toEqual(["stream"])
+    expect(streamBinaryArgs({})).toEqual([])
   })
 })

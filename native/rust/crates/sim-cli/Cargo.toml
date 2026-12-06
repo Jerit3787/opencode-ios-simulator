@@ -17,3 +17,4 @@ sim-accessibility = { path = "../sim-accessibility" }
 sim-android = { path = "../sim-android" }
 sim-hid = { path = "../sim-hid" }
 sim-protocol = { path = "../sim-protocol" }
+sim-stream = { path = "../sim-stream" }

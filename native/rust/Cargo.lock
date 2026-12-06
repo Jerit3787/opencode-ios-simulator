@@ -211,6 +211,7 @@ dependencies = [
  "sim-android",
  "sim-hid",
  "sim-protocol",
+ "sim-stream",
 ]
 
 [[package]]

@@ -225,7 +225,8 @@ user-facing setting until the packaging phase.
   Annex-B NALs, `ffprobe`/`ffmpeg` clean, and no AXe link. `IOS_SIM_STREAM_BIN`
   selects it for Annex-B; fMP4 and Duo selected-display streaming stay on the
   Swift helper. A live `SimulatorStream` HTTP test passed through the real
-  `/stream.h264` endpoint.
+  `/stream.h264` endpoint. `opencode-sim-native stream` dispatches the same
+  helper (`IOS_SIM_STREAM_ARGS=stream`).
 - **Phase 2 — helper done and live-verified; TypeScript integration pending.**
   `sim-accessibility` implements the `AXPTranslator`/`sendAccessibilityRequest`
   bridge with `clientType=2`, 64 tests, snapshot/ref validation, ref and label

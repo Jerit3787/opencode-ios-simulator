@@ -10,6 +10,7 @@ import { promisify } from "node:util"
 import {
   duoScreenHelperPath,
   nativeEnvironment,
+  streamBinaryArgs,
   streamBinaryPath,
   streamHelperPath,
 } from "./hid"
@@ -254,6 +255,7 @@ export class SimulatorStream {
     const child = spawn(
       source.format === "annexb" ? streamBinaryPath() : streamHelperPath,
       [
+        ...(source.format === "annexb" ? streamBinaryArgs() : []),
         "--udid",
         udid,
         "--fps",

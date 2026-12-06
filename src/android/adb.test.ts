@@ -533,6 +533,39 @@ describe("createAvd", () => {
   })
 })
 
+describe("deleteAvd", () => {
+  it("deletes an existing AVD with avdmanager", async () => {
+    const { calls, run } = fakeRunner(["opencode_probe\n", ""])
+    const tools = new AndroidTools({
+      adb: "adb",
+      emulator: "emulator",
+      avdmanager: "avdmanager",
+      sdkmanager: "sdkmanager",
+      run,
+    })
+    await tools.deleteAvd("opencode_probe")
+    expect(calls).toEqual([
+      ["-list-avds"],
+      ["delete", "avd", "-n", "opencode_probe"],
+    ])
+  })
+
+  it("rejects an unknown AVD before invoking avdmanager", async () => {
+    const { calls, run } = fakeRunner([""])
+    const tools = new AndroidTools({
+      adb: "adb",
+      emulator: "emulator",
+      avdmanager: "avdmanager",
+      sdkmanager: "sdkmanager",
+      run,
+    })
+    await expect(tools.deleteAvd("missing")).rejects.toThrow(
+      'No Android AVD named "missing"',
+    )
+    expect(calls).toEqual([["-list-avds"]])
+  })
+})
+
 describe("AndroidTools.crashReport", () => {
   it("reports a dead app's crash without requiring a live pid", async () => {
     const output = [

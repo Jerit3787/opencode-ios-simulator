@@ -58,6 +58,7 @@ export type RuntimeTools = {
   listSystemImages?(): Promise<string[]>
   listDeviceProfiles?(): Promise<AndroidDeviceProfile[]>
   createAvd?(options: AndroidAvdCreateOptions): Promise<void>
+  deleteAvd?(name: string): Promise<void>
   install(serial: string, path: string): Promise<void>
   launch(serial: string, packageName: string): Promise<void>
   openUrl(serial: string, url: string): Promise<void>
@@ -324,6 +325,15 @@ export class AndroidRuntime implements AndroidBackend {
       )
     }
     return this.tools.createAvd(options)
+  }
+
+  deleteAvd(name: string): Promise<void> {
+    if (!this.tools.deleteAvd) {
+      return Promise.reject(
+        new Error("The Android SDK command-line tools are not available."),
+      )
+    }
+    return this.tools.deleteAvd(name)
   }
 
   async list(): Promise<AndroidAvd[]> {

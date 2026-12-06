@@ -238,6 +238,35 @@ export const SimulatorRpc = Rpc.define({
       input: Schema.toStandardSchemaV1(DeviceInputSchema),
       output: Schema.toStandardSchemaV1(StateSchema),
     },
+    restart: {
+      input: Schema.toStandardSchemaV1(DeviceInputSchema),
+      output: Schema.toStandardSchemaV1(StateSchema),
+    },
+    rename: {
+      input: Schema.toStandardSchemaV1(
+        Schema.Struct({
+          udid: Schema.optional(Schema.String),
+          name: Schema.String,
+        }),
+      ),
+      output: Schema.toStandardSchemaV1(StateSchema),
+    },
+    erase: {
+      input: Schema.toStandardSchemaV1(
+        Schema.Struct({ udid: Schema.optional(Schema.String) }),
+      ),
+      output: Schema.toStandardSchemaV1(StateSchema),
+    },
+    deleteDevice: {
+      input: Schema.toStandardSchemaV1(
+        Schema.Struct({ udid: Schema.optional(Schema.String) }),
+      ),
+      output: Schema.toStandardSchemaV1(StateSchema),
+    },
+    deleteAvd: {
+      input: Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String })),
+      output: Schema.toStandardSchemaV1(StateSchema),
+    },
     screenshot: {
       input: Schema.toStandardSchemaV1(Empty),
       output: Schema.toStandardSchemaV1(FrameSchema),

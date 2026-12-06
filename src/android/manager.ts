@@ -337,6 +337,32 @@ export class AndroidManager {
     return this.state()
   }
 
+  async restart(id?: string): Promise<AndroidState> {
+    const target = id ?? this.session?.avd ?? this.avd?.name
+    if (!target) throw new Error("No Android emulator is attached.")
+    const avds = await this.list()
+    const row = avds.find((candidate) => candidate.name === target)
+    if (!row) throw new Error(`Unknown Android AVD "${target}".`)
+    if (row.booted) await this.shutdown(target)
+    await this.attach({ id: target, boot: true })
+    return this.state()
+  }
+
+  async deleteAvd(name: string): Promise<AndroidState> {
+    if (!this.backend.deleteAvd) {
+      throw new Error("The Android SDK command-line tools are not available.")
+    }
+    const target = name.trim()
+    if (!target) throw new Error("An AVD name is required.")
+    const avds = await this.list()
+    const row = avds.find((candidate) => candidate.name === target)
+    if (!row) throw new Error(`Unknown Android AVD "${target}".`)
+    if (row.booted) await this.shutdown(target)
+    await this.backend.deleteAvd(target)
+    this.notify()
+    return this.state()
+  }
+
   async setVideoSettings(width: number, bitrate: number): Promise<AndroidState> {
     const nextWidth = Math.round(width)
     const nextBitrate = Math.round(bitrate)

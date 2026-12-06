@@ -11,6 +11,8 @@ const actions = [
   "detach",
   "boot",
   "shutdown",
+  "restart",
+  "delete_avd",
   "screenshot",
   "tap",
   "swipe",
@@ -48,6 +50,7 @@ type Action = (typeof actions)[number]
 type Input = {
   action: Action
   id?: string
+  confirm?: boolean
   boot?: boolean
   x?: number
   y?: number
@@ -101,6 +104,11 @@ const input: JsonSchema.JsonSchema = {
     boot: {
       type: "boolean",
       description: "Boot the AVD if it is stopped. Defaults to true.",
+    },
+    confirm: {
+      type: "boolean",
+      description:
+        "For delete_avd: must be true. It removes the AVD and everything on it from this Mac.",
     },
     x: {
       type: "number",
@@ -449,7 +457,7 @@ export function androidTool(manager: SimulatorManager) {
     description:
       "Control an Android emulator on this Mac and verify Android app changes. You and the user share one attached device, so re-read the screen after acting instead of assuming the previous state. " +
       "Typical loop: status → attach → launch or install → screenshot → tap/swipe/type → screenshot. " +
-      "Use setup, list_system_images, list_device_profiles and create_avd to inspect or add AVDs. " +
+      "Use setup, list_system_images, list_device_profiles and create_avd to inspect or add AVDs; restart reboots the selected AVD, and delete_avd removes it after confirm: true. " +
       "Coordinates are display pixels unless unit is \"percent\" (0..1). " +
       "press_key sends named keys and edit commands, set_appearance/set_keyboard control device state, airplane_mode toggles offline testing, and touch_path/touch2_path drive sampled drags. " +
       "describe (or inspect) returns accessibility rows and refs; logs/read return logcat filtered by level and text, defaulting to the launched app; crash_report extracts the newest fatal-exception block. " +
@@ -501,6 +509,26 @@ export function androidTool(manager: SimulatorManager) {
           return run(async () => {
             await manager.shutdown({ kind: "android", id: value.id })
             return text("Shut down the Android emulator.")
+          })
+
+        case "restart":
+          return run(async () => {
+            requireAndroid(manager)
+            await manager.restart({ kind: "android", id: value.id })
+            return text(describeState(manager))
+          })
+
+        case "delete_avd":
+          return run(async () => {
+            requireAndroid(manager)
+            if (!value.id) throw new Error("delete_avd needs id (the AVD name).")
+            if (value.confirm !== true) {
+              throw new Error(
+                "delete_avd needs confirm: true; it removes the AVD and everything on it.",
+              )
+            }
+            await manager.deleteAndroidAvd(value.id)
+            return text(`Deleted AVD ${value.id}.`)
           })
 
         case "screenshot":

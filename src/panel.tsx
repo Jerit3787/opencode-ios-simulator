@@ -662,6 +662,17 @@ export function SimulatorPanel(props: { sessionID?: string }) {
     })
   }
 
+  function restart(): void {
+    if (!attached() || busy()) return
+    void perform(() => client().restart({}), {
+      after: () => {
+        setFrame(undefined)
+        void loadDevices()
+        void refreshState()
+      },
+    })
+  }
+
   function captureScreenshot(open: boolean): void {
     if (!attached() || busy()) return
     void perform(async () => {
@@ -1421,6 +1432,14 @@ export function SimulatorPanel(props: { sessionID?: string }) {
                   <span>Recents</span>
                 </button>
               </Show>
+              <button
+                type="button"
+                class="oc-sim-menu-item"
+                disabled={busy()}
+                onClick={() => runMenu(restart)}
+              >
+                <span>Restart</span>
+              </button>
               <button
                 type="button"
                 class="oc-sim-menu-item"

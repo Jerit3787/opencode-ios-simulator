@@ -8,7 +8,7 @@ import { SimulatorRpc, type SimulatorState } from "./rpc"
 import { simulatorTool } from "./tool"
 
 const SHARED = Symbol.for("opencode-ios-simulator.shared")
-const SHARED_VERSION = 32
+const SHARED_VERSION = 33
 const SETTINGS_KEY = "stream.settings"
 
 type Shared = {
@@ -87,6 +87,26 @@ export default Plugin.define({
       },
       shutdown: async (input) => {
         await manager.human("shutdown", () => manager.shutdown(input))
+        return manager.state()
+      },
+      restart: async (input) => {
+        await manager.human("restart", () => manager.restart(input))
+        return manager.state()
+      },
+      rename: async (input) => {
+        await manager.human("rename", () => manager.renameDevice(input))
+        return manager.state()
+      },
+      erase: async (input) => {
+        await manager.human("erase", () => manager.eraseDevice(input))
+        return manager.state()
+      },
+      deleteDevice: async (input) => {
+        await manager.human("delete", () => manager.deleteDevice(input))
+        return manager.state()
+      },
+      deleteAvd: async (input) => {
+        await manager.human("delete", () => manager.deleteAndroidAvd(input.name))
         return manager.state()
       },
       screenshot: async () => manager.captureFrame(),

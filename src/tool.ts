@@ -10,6 +10,10 @@ const actions = [
   "detach",
   "boot",
   "shutdown",
+  "restart",
+  "rename",
+  "erase",
+  "delete",
   "screenshot",
   "describe",
   "inspect",
@@ -47,6 +51,8 @@ type Action = (typeof actions)[number]
 type Input = {
   action: Action
   udid?: string
+  name?: string
+  confirm?: boolean
   boot?: boolean
   x?: number
   y?: number
@@ -106,6 +112,15 @@ const input: JsonSchema.JsonSchema = {
     udid: {
       type: "string",
       description: "Simulator UDID. Omit to use the attached device or the first booted one.",
+    },
+    name: {
+      type: "string",
+      description: "For rename: the simulator's new display name.",
+    },
+    confirm: {
+      type: "boolean",
+      description:
+        "For erase and delete: must be true. These actions destroy the simulator's data or remove it entirely.",
     },
     boot: {
       type: "boolean",
@@ -410,6 +425,7 @@ export function simulatorTool(manager: SimulatorManager) {
       "Typical loop: status → attach → build → build_status → launch (with the built .app) → screenshot → describe/inspect → tap/swipe/type (text is an alias) → screenshot; use logs when the app misbehaves or crash_report after a crash. " +
       "press_key sends named keys and edit commands, set_appearance/set_keyboard/set_clipboard control device state, touch_path/touch2_path drive sampled drags and pinches, and flow_capture saves numbered Desktop screenshots. " +
       "Coordinates are device points unless unit is \"percent\" (0..1). Prefer a ref from describe mode=agent, or an accessibility label/id, over guessing coordinates. " +
+      "restart, rename, erase, and delete manage the device lifecycle; erase and delete are destructive and require confirm: true. " +
       "Actions are serialized with the user's taps in the iOS Simulator pane. Use action \"screenshot\" to see the screen; it returns a PNG plus the point size.",
     input,
     options: { codemode: false },
@@ -462,6 +478,38 @@ export function simulatorTool(manager: SimulatorManager) {
           return run(async () => {
             await manager.shutdown({ udid: value.udid, kind: "ios" })
             return text("Shut down the simulator.")
+          })
+
+        case "restart":
+          return run(async () => {
+            await manager.restart({ kind: "ios", udid: value.udid })
+            return text(describeState(manager))
+          })
+
+        case "rename":
+          return run(async () => {
+            const name = value.name?.trim()
+            if (!name) throw new Error("rename needs name.")
+            await manager.renameDevice({ udid: value.udid, name })
+            return text(`Renamed the simulator to ${name}.\n${describeState(manager)}`)
+          })
+
+        case "erase":
+          return run(async () => {
+            if (value.confirm !== true) {
+              throw new Error("erase needs confirm: true; it destroys all data on the simulator.")
+            }
+            await manager.eraseDevice({ udid: value.udid })
+            return text("Erased the simulator. It is shut down.")
+          })
+
+        case "delete":
+          return run(async () => {
+            if (value.confirm !== true) {
+              throw new Error("delete needs confirm: true; it removes the simulator from this Mac.")
+            }
+            await manager.deleteDevice({ udid: value.udid })
+            return text("Deleted the simulator.")
           })
 
         case "screenshot":

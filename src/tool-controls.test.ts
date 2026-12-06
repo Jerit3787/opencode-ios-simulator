@@ -18,6 +18,10 @@ function controlManager() {
     screens: [] as boolean[],
     launches: [] as Array<Record<string, unknown>>,
     typed: [] as string[],
+    restarts: [] as Array<Record<string, unknown>>,
+    renames: [] as Array<Record<string, unknown>>,
+    erases: [] as Array<Record<string, unknown>>,
+    deletes: [] as Array<Record<string, unknown>>,
   }
   const manager = {
     state: () => ({
@@ -55,6 +59,18 @@ function controlManager() {
     },
     type: async (text: string) => {
       calls.typed.push(text)
+    },
+    restart: async (input: Record<string, unknown>) => {
+      calls.restarts.push(input)
+    },
+    renameDevice: async (input: Record<string, unknown>) => {
+      calls.renames.push(input)
+    },
+    eraseDevice: async (input: Record<string, unknown>) => {
+      calls.erases.push(input)
+    },
+    deleteDevice: async (input: Record<string, unknown>) => {
+      calls.deletes.push(input)
     },
     describe: async (agent: boolean) => {
       calls.screens.push(agent)
@@ -285,6 +301,56 @@ describe("ios_simulator build and previews actions", () => {
       { folder: "/tmp/previews", first: "SignIn.swift:1" },
     ])
     expect(textOf(result)).toContain("/tmp/previews/index.html")
+  })
+})
+
+describe("ios_simulator device lifecycle", () => {
+  it("restarts and renames the selected simulator", async () => {
+    const { manager, calls } = controlManager()
+    await simulatorTool(manager).execute(
+      { action: "restart", udid: "UDID" },
+      { sessionID: "s1" },
+    )
+    await simulatorTool(manager).execute(
+      { action: "rename", udid: "UDID", name: "Docs iPhone" },
+      { sessionID: "s1" },
+    )
+    expect(calls.restarts).toEqual([{ kind: "ios", udid: "UDID" }])
+    expect(calls.renames).toEqual([{ udid: "UDID", name: "Docs iPhone" }])
+  })
+
+  it("requires confirmation before erasing or deleting", async () => {
+    const { manager, calls } = controlManager()
+    await expect(
+      simulatorTool(manager).execute(
+        { action: "erase", udid: "UDID" },
+        { sessionID: "s1" },
+      ),
+    ).rejects.toThrow("confirm: true")
+    await expect(
+      simulatorTool(manager).execute(
+        { action: "delete", udid: "UDID" },
+        { sessionID: "s1" },
+      ),
+    ).rejects.toThrow("confirm: true")
+    expect(calls.erases).toEqual([])
+    expect(calls.deletes).toEqual([])
+  })
+
+  it("erases and deletes after confirmation", async () => {
+    const { manager, calls } = controlManager()
+    const erased = await simulatorTool(manager).execute(
+      { action: "erase", udid: "UDID", confirm: true },
+      { sessionID: "s1" },
+    )
+    const deleted = await simulatorTool(manager).execute(
+      { action: "delete", udid: "UDID", confirm: true },
+      { sessionID: "s1" },
+    )
+    expect(calls.erases).toEqual([{ udid: "UDID" }])
+    expect(calls.deletes).toEqual([{ udid: "UDID" }])
+    expect(textOf(erased)).toContain("Erased")
+    expect(textOf(deleted)).toContain("Deleted")
   })
 })
 

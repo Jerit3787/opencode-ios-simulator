@@ -32,8 +32,10 @@ function fakeBackend() {
   const touches: AndroidTouch[] = []
   const inputs: FakeInput[] = []
   const calls = {
+    attaches: 0,
     detached: 0,
     shutdowns: 0,
+    deletes: [] as string[],
     types: [] as string[],
     buttons: [] as string[],
     keys: [] as number[],
@@ -80,12 +82,18 @@ function fakeBackend() {
     },
     getClipboard: async () => "clipboard text",
     setClipboard: async () => undefined,
-    attach: async () => session,
+    attach: async () => {
+      calls.attaches += 1
+      return session
+    },
     detach: async () => {
       calls.detached += 1
     },
     shutdown: async () => {
       calls.shutdowns += 1
+    },
+    deleteAvd: async (name) => {
+      calls.deletes.push(name)
     },
     frames: (_session, options) => {
       calls.frameStarts += 1
@@ -435,6 +443,36 @@ describe("AndroidManager", () => {
     await manager.attach({ id: "planner_phone" })
     await manager.shutdown()
     expect(fake.calls.shutdowns).toBe(1)
+    expect(manager.state().attached).toBeUndefined()
+  })
+
+  it("restarts by shutting down and reattaching the same AVD", async () => {
+    const fake = fakeBackend()
+    const manager = new AndroidManager({
+      backend: fake.backend,
+      width: 540,
+      createStream: streams().createStream,
+    })
+    await manager.init()
+    await manager.attach({ id: "planner_phone" })
+    await manager.restart()
+    expect(fake.calls.shutdowns).toBe(1)
+    expect(fake.calls.attaches).toBe(2)
+    expect(manager.state().attached?.name).toBe("planner_phone")
+  })
+
+  it("shuts down and deletes an AVD", async () => {
+    const fake = fakeBackend()
+    const manager = new AndroidManager({
+      backend: fake.backend,
+      width: 540,
+      createStream: streams().createStream,
+    })
+    await manager.init()
+    await manager.attach({ id: "planner_phone" })
+    await manager.deleteAvd("planner_phone")
+    expect(fake.calls.shutdowns).toBe(1)
+    expect(fake.calls.deletes).toEqual(["planner_phone"])
     expect(manager.state().attached).toBeUndefined()
   })
 

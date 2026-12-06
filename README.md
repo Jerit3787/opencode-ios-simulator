@@ -10,7 +10,7 @@ A Claude-style Simulator pane for OpenCode Desktop, for iOS simulators and Andro
 
 - **Live device pane** in the session's side region, with a platform-grouped device picker, an Add simulator dialog for iOS and Android, attach/detach, navigation buttons, and screen-size readout. iOS uses an H.264 frame stream decoded with WebCodecs. Android mirrors scrcpy H.264 first, then screenrecord H.264, then the gRPC PNG stream, all decoded to a canvas.
 - **Shared control**: a click or drag in the pane becomes a real tap or drag on the device. iOS touches go through Claude's coalesced touch stream; Android touches go through the emulator's `streamInputEvent` gRPC call. The agent uses the same attached device.
-- **Agent tools** with attach, list, screenshot, accessibility inspection, tap, swipe, type, hardware buttons, named keys, rotation, appearance/keyboard/clipboard control, sampled touch paths, launch/build, logs/crash reports, flow capture, and an lldb debugger.
+- **Agent tools** with attach, list, restart, rename, erase/delete, screenshot, accessibility inspection, tap, swipe, type, hardware buttons, named keys, rotation, appearance/keyboard/clipboard control, sampled touch paths, launch/build, logs/crash reports, flow capture, and an lldb debugger. Destructive erase/delete calls require `confirm: true`; Android AVDs can be restarted or deleted with `delete_avd`.
 - **iPhone Duo** support: folds, lit-screen screenshots, per-display taps and swipes on both the cover and inner screens, and fold-following recording.
 - **Auto-open**: when the agent starts using a device, the pane opens beside that session.
 - **Busy state**: the pane shows `Agent is using this device` while a tool call is running, and agent actions are serialized so the two of you don't fight over the same tap.
@@ -116,6 +116,9 @@ The server registers `ios_simulator`, `android_emulator`, and `ios_debugger`. Th
 | `list` | Available simulators and their state |
 | `attach` / `boot` | Attach to a device, booting it if needed |
 | `detach` / `shutdown` | Release or shut down a device |
+| `restart` | Shut down and boot the same device |
+| `rename` | Change the simulator's display name (`name`) |
+| `erase` / `delete` | Destroy the simulator's data or remove it entirely; both require `confirm: true` |
 | `screenshot` | Return a PNG the model can see, plus point and pixel sizes |
 | `describe` | Accessibility rows with refs (`mode: "agent"`) or the full tree (`mode: "tree"`) |
 | `tap` | Point (`x`, `y`), accessibility `label` / `id` / `ref`, optional hold |
@@ -147,6 +150,8 @@ The server registers `ios_simulator`, `android_emulator`, and `ios_debugger`. Th
 | `list` | Available AVDs and their running state |
 | `attach` / `boot` | Attach to an AVD, launching it if needed |
 | `detach` / `shutdown` | Release or shut down the emulator |
+| `restart` | Shut down and boot the same AVD |
+| `delete_avd` | Remove an AVD and everything on it (`id`, `confirm: true`) |
 | `screenshot` | Return a PNG plus display-pixel sizes |
 | `describe` / `inspect` | Accessibility rows with refs (`mode: "agent"`) or every node (`mode: "tree"`) |
 | `tap` | Display pixels, or a `ref` from the latest describe |

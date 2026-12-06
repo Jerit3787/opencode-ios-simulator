@@ -471,6 +471,29 @@ export class AndroidTools {
     }
   }
 
+  async deleteAvd(name: string): Promise<void> {
+    if (!/^[A-Za-z0-9._-]{1,64}$/.test(name)) {
+      throw new Error(
+        "AVD names may use letters, numbers, dots, underscores and hyphens (1-64 characters).",
+      )
+    }
+    const existing = await this.listAvds()
+    if (!existing.some((avd) => avd.name === name)) {
+      throw new Error(`No Android AVD named "${name}".`)
+    }
+    const result = await this.run(
+      this.avdmanagerPath,
+      ["delete", "avd", "-n", name],
+      { timeoutMs: 60_000 },
+    )
+    if (result.code !== 0) {
+      throw new Error(
+        result.stderr.trim() ||
+          `avdmanager delete avd failed with exit ${result.code}.`,
+      )
+    }
+  }
+
   async listRunning(): Promise<AndroidRunning[]> {
     const result = await this.run(this.adbPath, ["devices", "-l"])
     if (result.code !== 0) return []

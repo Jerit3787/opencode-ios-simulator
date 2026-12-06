@@ -70,6 +70,11 @@ function fakeManager(kind: DeviceKind | undefined) {
     typed: [] as string[],
     logs: [] as Array<Record<string, unknown>>,
     crashes: [] as Array<Record<string, unknown>>,
+    restarts: [] as Array<Record<string, unknown>>,
+    androidDeletes: [] as string[],
+    renames: [] as Array<Record<string, unknown>>,
+    erases: [] as Array<Record<string, unknown>>,
+    deletes: [] as Array<Record<string, unknown>>,
   }
   const manager = {
     state: () => stateFor(kind),
@@ -93,6 +98,26 @@ function fakeManager(kind: DeviceKind | undefined) {
     },
     shutdown: async (input: Record<string, unknown>) => {
       calls.shutdowns.push(input)
+      return stateFor(undefined)
+    },
+    restart: async (input: Record<string, unknown>) => {
+      calls.restarts.push(input)
+      return stateFor(kind)
+    },
+    deleteAndroidAvd: async (name: string) => {
+      calls.androidDeletes.push(name)
+      return stateFor(undefined)
+    },
+    renameDevice: async (input: Record<string, unknown>) => {
+      calls.renames.push(input)
+      return stateFor("ios")
+    },
+    eraseDevice: async (input: Record<string, unknown>) => {
+      calls.erases.push(input)
+      return stateFor(undefined)
+    },
+    deleteDevice: async (input: Record<string, unknown>) => {
+      calls.deletes.push(input)
       return stateFor(undefined)
     },
     captureForTool: async () => ({
@@ -425,6 +450,31 @@ describe("android_emulator", () => {
     )) as { content: Array<{ text: string }> }
     expect(calls.previewFolders).toEqual(["/tmp/compose"])
     expect(result.content[0].text).toContain("/tmp/compose/index.html")
+  })
+
+  it("restarts an AVD and deletes one after confirmation", async () => {
+    const { manager, calls } = fakeManager("android")
+    await androidTool(manager).execute(
+      { action: "restart", id: "planner_phone" },
+      { sessionID: "s1" },
+    )
+    await androidTool(manager).execute(
+      { action: "delete_avd", id: "planner_phone", confirm: true },
+      { sessionID: "s1" },
+    )
+    expect(calls.restarts).toEqual([{ kind: "android", id: "planner_phone" }])
+    expect(calls.androidDeletes).toEqual(["planner_phone"])
+  })
+
+  it("requires confirmation before deleting an AVD", async () => {
+    const { manager, calls } = fakeManager("android")
+    await expect(
+      androidTool(manager).execute(
+        { action: "delete_avd", id: "planner_phone" },
+        { sessionID: "s1" },
+      ),
+    ).rejects.toThrow("confirm: true")
+    expect(calls.androidDeletes).toEqual([])
   })
 
   it("rejects Android actions while iOS is attached", async () => {

@@ -57,6 +57,8 @@ import {
   addMedia,
   bootDevice,
   createSimctlDevice,
+  deleteSimctlDevice,
+  eraseSimctlDevice,
   getClipboard,
   getDevice,
   listIosRuntimes,
@@ -68,6 +70,7 @@ import {
   launchApp,
   listDevices,
   openUrl,
+  renameSimctlDevice,
   parseLaunchPid,
   pickDefaultDevice,
   runCommand,
@@ -959,6 +962,93 @@ export class SimulatorManager {
     } else {
       await shutdownDevice(target)
     }
+    this.error = undefined
+    this.notify()
+    return this.state()
+  }
+
+  async restart(opts: {
+    kind?: DeviceKind
+    id?: string
+    udid?: string
+  } = {}): Promise<SimulatorState> {
+    const kind =
+      opts.kind ??
+      (this.androidAttached
+        ? "android"
+        : opts.udid
+          ? "ios"
+          : this.attachedKind ?? "ios")
+    if (kind === "android") {
+      if (!this.android) {
+        throw new Error("Android emulator support is not configured.")
+      }
+      await this.android.restart(opts.id)
+      this.error = undefined
+      this.notify()
+      return this.state()
+    }
+
+    const target = opts.udid ?? opts.id ?? this.attached?.device.udid
+    if (!target) throw new Error("No simulator is attached.")
+    await this.shutdown({ kind: "ios", udid: target })
+    return this.boot({ kind: "ios", udid: target })
+  }
+
+  async renameDevice(opts: {
+    udid?: string
+    name: string
+  }): Promise<SimulatorState> {
+    const target = opts.udid ?? this.attached?.device.udid
+    if (!target) throw new Error("No simulator is attached.")
+    const name = opts.name.trim()
+    if (!name) throw new Error("A simulator name is required.")
+    await renameSimctlDevice(target, name)
+    if (this.attached?.device.udid === target) {
+      this.attached.device = { ...this.attached.device, name }
+    }
+    this.error = undefined
+    this.notify()
+    return this.state()
+  }
+
+  async eraseDevice(opts: { udid?: string } = {}): Promise<SimulatorState> {
+    const target = opts.udid ?? this.attached?.device.udid
+    if (!target) throw new Error("No simulator is attached.")
+    const device = await getDevice(target)
+    if (!device) throw new Error(`No simulator with UDID ${target}.`)
+    if (this.attached?.device.udid === target) {
+      await this.shutdown({ kind: "ios", udid: target })
+    } else if (device.booted) {
+      await shutdownDevice(target)
+    }
+    await eraseSimctlDevice(target)
+    this.error = undefined
+    this.notify()
+    return this.state()
+  }
+
+  async deleteDevice(opts: { udid?: string } = {}): Promise<SimulatorState> {
+    const target = opts.udid ?? this.attached?.device.udid
+    if (!target) throw new Error("No simulator is attached.")
+    const device = await getDevice(target)
+    if (!device) throw new Error(`No simulator with UDID ${target}.`)
+    if (this.attached?.device.udid === target) {
+      await this.shutdown({ kind: "ios", udid: target })
+    } else if (device.booted) {
+      await shutdownDevice(target)
+    }
+    await deleteSimctlDevice(target)
+    this.error = undefined
+    this.notify()
+    return this.state()
+  }
+
+  async deleteAndroidAvd(name: string): Promise<SimulatorState> {
+    if (!this.android) {
+      throw new Error("Android emulator support is not configured.")
+    }
+    await this.android.deleteAvd(name)
     this.error = undefined
     this.notify()
     return this.state()

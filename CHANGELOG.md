@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- `ios_simulator` gained `restart`, `rename`, `erase`, and `delete` device
+  lifecycle actions. Erase and delete require `confirm: true`; attached
+  devices are shut down and detached first.
+- `android_emulator` gained `restart` and `delete_avd`. Deleting a running AVD
+  shuts it down first and requires `confirm: true`.
+
 ## 0.1.0 (2026-12-02)
 
 Initial public release.

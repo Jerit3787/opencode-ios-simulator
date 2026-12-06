@@ -16,6 +16,9 @@ import {
   runtimeLabel,
   screenshotDisplayFor,
   simctlCreateArgs,
+  simctlDeleteArgs,
+  simctlEraseArgs,
+  simctlRenameArgs,
   type SimctlDevice,
 } from "./simctl"
 
@@ -40,6 +43,18 @@ describe("runtimeLabel", () => {
 
   it("leaves an unknown identifier readable", () => {
     expect(runtimeLabel("custom")).toBe("custom")
+  })
+})
+
+describe("device lifecycle commands", () => {
+  it("builds rename, erase, and delete arguments", () => {
+    expect(simctlRenameArgs("UDID", "Docs iPhone")).toEqual([
+      "rename",
+      "UDID",
+      "Docs iPhone",
+    ])
+    expect(simctlEraseArgs("UDID")).toEqual(["erase", "UDID"])
+    expect(simctlDeleteArgs("UDID")).toEqual(["delete", "UDID"])
   })
 })
 

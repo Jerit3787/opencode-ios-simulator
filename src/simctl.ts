@@ -181,6 +181,18 @@ export function simctlCreateArgs(
   return ["create", name, deviceTypeId, runtimeId]
 }
 
+export function simctlRenameArgs(udid: string, name: string): string[] {
+  return ["rename", udid, name]
+}
+
+export function simctlEraseArgs(udid: string): string[] {
+  return ["erase", udid]
+}
+
+export function simctlDeleteArgs(udid: string): string[] {
+  return ["delete", udid]
+}
+
 export async function createSimctlDevice(
   name: string,
   deviceTypeId: string,
@@ -282,6 +294,23 @@ export async function shutdownDevice(udid: string): Promise<void> {
   if (result.code !== 0 && !/already shut down|current state: shutdown/i.test(result.stderr)) {
     throw new Error(`Couldn't shut down ${udid}: ${result.stderr.trim() || `exit ${result.code}`}`)
   }
+}
+
+export async function renameSimctlDevice(
+  udid: string,
+  name: string,
+): Promise<void> {
+  const trimmed = name.trim()
+  if (!trimmed) throw new Error("A simulator name is required.")
+  await simctl(simctlRenameArgs(udid, trimmed), { timeoutMs: 30_000 })
+}
+
+export async function eraseSimctlDevice(udid: string): Promise<void> {
+  await simctl(simctlEraseArgs(udid), { timeoutMs: 120_000 })
+}
+
+export async function deleteSimctlDevice(udid: string): Promise<void> {
+  await simctl(simctlDeleteArgs(udid), { timeoutMs: 60_000 })
 }
 
 export async function installApp(udid: string, path: string): Promise<string> {

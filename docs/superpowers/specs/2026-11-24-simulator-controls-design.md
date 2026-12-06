@@ -333,3 +333,22 @@ bar, and the Edit menu has no text editing or clipboard actions.
   AI plans a tap, because a focused text field would otherwise show the IME
   and resize the screen. `set_keyboard show` restores it.
 - No runtime, image, or package is downloaded from the dialog.
+
+## Addendum: device lifecycle parity (2026-12-06)
+
+- Claude Desktop exposes restart, rename, erase, and delete in its simulator
+  host. `ios_simulator` gains `restart`, `rename`, `erase`, and `delete` to
+  match that lifecycle surface; `android_emulator` gains `restart` and
+  `delete_avd`.
+- iOS uses `simctl rename`, `simctl erase`, and `simctl delete`. Android uses
+  `avdmanager delete avd`. Restart is shutdown followed by attach/boot.
+- `erase` and `delete` are destructive. The agent tools require
+  `confirm: true`; the manager methods remain unconditional so the pane can
+  put its own confirmation in front of them.
+- An attached device is shut down and detached before erase/delete. Erase
+  leaves the device shut down; delete removes it. A running but unattached
+  Android emulator is shut down before deletion.
+- Rename trims and requires a non-empty name. It updates the attached device's
+  name in state without reattaching.
+- Tests cover the exact simctl/avdmanager command lines, tool confirmation,
+  manager delegation, and the Android backend's delete path.

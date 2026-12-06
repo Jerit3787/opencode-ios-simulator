@@ -244,8 +244,11 @@ user-facing setting until the packaging phase.
   `opencode-sim-native hid` now dispatches to the verified HID loop; the
   standalone `ios-sim-hid` remains for `IOS_SIM_HID_BIN`. Notarization, release
   assets, and the default flip remain.
-- **Next:** wire the Rust accessibility backend into TypeScript with AXe
-  fallback, then Phase 3 video/Duo, then finish packaging and flip defaults.
+- **Next:** the Duo screen/touch/posture slice is blocked on a compatible Duo
+  runtime on this Mac. Otherwise the remaining work is packaging: notarized
+  release assets, downloading instead of committing binaries, and then flipping
+  each canary default after a release cycle. fMP4 and Duo selected-display
+  streaming stay on Swift until then.
 
 ## Immediate work
 

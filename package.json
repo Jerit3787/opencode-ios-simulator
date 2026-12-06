@@ -28,6 +28,7 @@
     "docs",
     "vendor",
     "native",
+    "!native/rust/target",
     "scripts",
     "bin"
   ],

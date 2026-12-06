@@ -5,7 +5,16 @@ import { fileURLToPath } from "node:url"
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 const privateFrameworks = "/Library/Developer/PrivateFrameworks"
-const binary = join(root, "bin", "ios-sim-hid")
+
+/**
+ * The Rust helper is a drop-in replacement for the Swift binary during the
+ * migration. Keep the bundled helper as the default until the Rust path passes
+ * its live gate; developers and canaries can point at it explicitly.
+ */
+export function hidHelperPath(env: NodeJS.ProcessEnv = process.env): string {
+  return env.IOS_SIM_HID_BIN?.trim() || join(root, "bin", "ios-sim-hid")
+}
+
 export const streamHelperPath = join(root, "bin", "ios-sim-stream")
 export const duoTouchHelperPath = join(root, "bin", "duo-touch-helper")
 export const duoScreenHelperPath = join(root, "bin", "duo-screen-helper")
@@ -38,6 +47,7 @@ export function nativeEnvironment(): NodeJS.ProcessEnv {
 }
 
 export async function ensureHidBinary(): Promise<boolean> {
+  const binary = hidHelperPath()
   if (
     existsSync(binary) &&
     existsSync(streamHelperPath) &&
@@ -84,7 +94,7 @@ export class HidHelper {
     })
     void this.readyPromise.catch(() => undefined)
 
-    this.child = spawn(binary, ["--udid", udid], {
+    this.child = spawn(hidHelperPath(), ["--udid", udid], {
       stdio: ["pipe", "pipe", "pipe"],
       env: nativeEnvironment(),
     })

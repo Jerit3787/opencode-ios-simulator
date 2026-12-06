@@ -277,6 +277,58 @@ describe("AndroidRuntime video", () => {
     })
   })
 
+  it("prefers the native scrcpy sidecar when configured", async () => {
+    let captured: Record<string, unknown> | undefined
+    let java = 0
+    const runtime = new AndroidRuntime({
+      tools: fakeTools(),
+      nativeScrcpy: async (options) => {
+        captured = options
+        return { kind: "scrcpy", stop: () => undefined }
+      },
+      scrcpy: async () => {
+        java += 1
+        return { kind: "scrcpy", stop: () => undefined }
+      },
+    })
+    const source = await runtime.startVideo(session, "scrcpy", {
+      width: 540,
+      bitrate: 8_000_000,
+      onFrame: () => undefined,
+      onError: () => undefined,
+    })
+    expect(source.kind).toBe("scrcpy")
+    expect(captured).toMatchObject({
+      serial: "emulator-5554",
+      width: 540,
+      bitrate: 8_000_000,
+      display: { width: 1080, height: 2400, density: 420 },
+    })
+    expect(java).toBe(0)
+  })
+
+  it("falls back to Java scrcpy when the native sidecar fails", async () => {
+    let java = 0
+    const runtime = new AndroidRuntime({
+      tools: fakeTools(),
+      nativeScrcpy: async () => {
+        throw new Error("native unavailable")
+      },
+      scrcpy: async () => {
+        java += 1
+        return { kind: "scrcpy", stop: () => undefined }
+      },
+    })
+    const source = await runtime.startVideo(session, "scrcpy", {
+      width: 540,
+      bitrate: 4_000_000,
+      onFrame: () => undefined,
+      onError: () => undefined,
+    })
+    expect(source.kind).toBe("scrcpy")
+    expect(java).toBe(1)
+  })
+
   it("delegates screenrecord with a proportional height", async () => {
     let captured: Record<string, unknown> | undefined
     const runtime = new AndroidRuntime({

@@ -29,6 +29,10 @@
   `sim-protocol` crate and an `opencode-sim-native --protocol-version`
   handshake. The Swift helpers remain the default until each Rust slice passes
   its live gate; `IOS_SIM_HID_BIN` can point the HID client at a Rust build.
+- Added the Rust scrcpy sidecar (`sim-android-scrcpy`): it owns the device
+  server lifecycle and H.264 demux, with 44 unit and 9 integration tests.
+  `IOS_SIM_SCRCPY_BIN` opts into it; the Java scrcpy path stays the default and
+  the fallback.
 
 ## 0.1.0 (2026-12-02)
 

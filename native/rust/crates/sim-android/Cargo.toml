@@ -1,0 +1,17 @@
+[package]
+name = "sim-android"
+description = "Android scrcpy session sidecar and H.264 packet demux"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+sim-protocol = { path = "../sim-protocol" }
+thiserror.workspace = true
+
+[[bin]]
+name = "sim-android-scrcpy"
+path = "src/bin/sim-android-scrcpy.rs"

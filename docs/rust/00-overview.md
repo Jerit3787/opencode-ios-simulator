@@ -202,9 +202,20 @@ user-facing setting until the packaging phase.
 7. **Ownership races.** Simulator boot/shutdown, DTUHID backlog, and orphaned
    Android children must be cleaned up on EOF, SIGTERM, and crash.
 
+## Progress (2026-12-07)
+
+- **Phase 0 — done.** `native/rust/` workspace, `sim-protocol` (27 tests), and
+  `opencode-sim-native --protocol-version` / `selftest`.
+- **Phase 4 — sidecar done, canary integration in TypeScript.** `sim-android`
+  implements the scrcpy 4.0 session and demux (44 unit tests, 9 integration
+  tests). Setting `IOS_SIM_SCRCPY_BIN` selects it; failures fall back to the
+  Java scrcpy path. Live emulator acceptance is still pending.
+- **Phase 1 — in progress.** HID/DTUHID implementation is the current critical
+  path. The Swift helper remains the default until the live gate passes.
+
 ## Immediate work
 
-Phase 0 and Phase 1 are the critical path:
+Phase 1 is the critical path:
 
 1. Scaffold `native/rust/` and implement `sim-protocol` with tests.
 2. Implement `sim-core::device` and a `sim-probe` that prints a booted device.

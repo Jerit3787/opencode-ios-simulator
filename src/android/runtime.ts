@@ -1,6 +1,7 @@
 import { spawn as nodeSpawn } from "node:child_process"
 import { createServer } from "node:net"
 import { EmulatorClient } from "./grpc"
+import { startNativeScrcpy, nativeScrcpyBinary } from "./native-scrcpy"
 import { startScrcpy, type ScrcpyOptions } from "./scrcpy"
 import { startScreenrecord, type ScreenrecordOptions } from "./screenrecord"
 import {
@@ -136,6 +137,7 @@ export type AndroidRuntimeOptions = {
   ) => Promise<AndroidDiscovery | undefined>
   ports?: () => Promise<{ adb: number; grpc: number }>
   scrcpy?: (options: ScrcpyOptions) => Promise<AndroidVideoSource>
+  nativeScrcpy?: (options: ScrcpyOptions) => Promise<AndroidVideoSource>
   screenrecord?: (options: ScreenrecordOptions) => AndroidVideoSource
   scrcpyServerPath?: string
   spawnVideo?: VideoSpawn
@@ -271,6 +273,7 @@ export class AndroidRuntime implements AndroidBackend {
   ) => Promise<AndroidDiscovery | undefined>
   private readonly choosePorts: () => Promise<{ adb: number; grpc: number }>
   private readonly createScrcpy: (options: ScrcpyOptions) => Promise<AndroidVideoSource>
+  private readonly nativeScrcpy?: (options: ScrcpyOptions) => Promise<AndroidVideoSource>
   private readonly createScreenrecord: (options: ScreenrecordOptions) => AndroidVideoSource
   private readonly scrcpyPath: string
   private readonly spawnVideoProcess: VideoSpawn
@@ -293,6 +296,8 @@ export class AndroidRuntime implements AndroidBackend {
         grpc: await findFreePort(8554, 1),
       }))
     this.createScrcpy = options.scrcpy ?? startScrcpy
+    this.nativeScrcpy =
+      options.nativeScrcpy ?? (nativeScrcpyBinary() ? startNativeScrcpy : undefined)
     this.createScreenrecord = options.screenrecord ?? startScreenrecord
     this.scrcpyPath = options.scrcpyServerPath ?? resolveScrcpyServerPath()
     this.spawnVideoProcess = options.spawnVideo ?? spawnVideo
@@ -570,7 +575,7 @@ export class AndroidRuntime implements AndroidBackend {
   ): Promise<AndroidVideoSource> {
     const width = Math.round(options.width)
     if (kind === "scrcpy") {
-      return this.createScrcpy({
+      const scrcpyOptions: ScrcpyOptions = {
         ...options,
         width,
         display: session.display,
@@ -578,9 +583,23 @@ export class AndroidRuntime implements AndroidBackend {
         serial: session.serial,
         serverPath: this.scrcpyPath,
         run: (_command, args, runOptions) =>
-          this.tools.runAdb(args, runOptions),
+          this.tools.runAdb(
+            args,
+            runOptions?.timeoutMs !== undefined
+              ? { timeoutMs: runOptions.timeoutMs }
+              : undefined,
+          ),
         spawn: this.spawnVideoProcess,
-      })
+      }
+      if (this.nativeScrcpy) {
+        try {
+          return await this.nativeScrcpy(scrcpyOptions)
+        } catch {
+          // The Rust sidecar is a canary. Fall back to the Java server path
+          // rather than skipping straight to screenrecord.
+        }
+      }
+      return this.createScrcpy(scrcpyOptions)
     }
     return this.createScreenrecord({
       ...options,

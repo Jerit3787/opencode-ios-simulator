@@ -219,14 +219,22 @@ user-facing setting until the packaging phase.
   multi-call `opencode-sim-native hid` passed the same live client test with
   `IOS_SIM_HID_ARGS=hid`. The Swift helper remains the default;
   `IOS_SIM_HID_BIN` selects Rust.
+- **Phase 2 — helper done and live-verified; TypeScript integration pending.**
+  `sim-accessibility` implements the `AXPTranslator`/`sendAccessibilityRequest`
+  bridge with `clientType=2`, 64 tests, snapshot/ref validation, ref and label
+  taps, US-ASCII typing, screenshots, and the JSONL serve protocol. On a
+  throwaway iPhone 17 Pro it matched AXe at 243/243 Home nodes and 136/136
+  General nodes, opened Settings from a Home ref, typed into the Settings
+  search field, and passed 16/16 serve checks. The TypeScript manager still
+  uses AXe until the Rust backend is wired behind a fallback flag.
 - **Phase 5 — build pipeline started.** `scripts/build-rust.mjs` builds the
   host products or a universal `arm64 + x86_64` set, ad-hoc signs them, and the
   macOS CI workflow runs fmt, clippy, workspace tests, and the universal build.
   `opencode-sim-native hid` now dispatches to the verified HID loop; the
   standalone `ios-sim-hid` remains for `IOS_SIM_HID_BIN`. Notarization, release
   assets, and the default flip remain.
-- **Next:** Phase 2 accessibility, then Phase 3 video/Duo, then finish
-  packaging and flip defaults.
+- **Next:** wire the Rust accessibility backend into TypeScript with AXe
+  fallback, then Phase 3 video/Duo, then finish packaging and flip defaults.
 
 ## Immediate work
 

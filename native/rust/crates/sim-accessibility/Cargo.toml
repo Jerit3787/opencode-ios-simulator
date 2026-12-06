@@ -1,0 +1,25 @@
+[package]
+name = "sim-accessibility"
+description = "Rust-native iOS Simulator accessibility tree, snapshots, refs, and actions"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "ios-sim-ax"
+path = "src/main.rs"
+
+[dependencies]
+block2 = "0.6"
+libc = "0.2"
+objc2 = { version = "0.6", features = ["exception"] }
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes", "objc2"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.10"
+sim-core = { path = "../sim-core" }
+sim-protocol = { path = "../sim-protocol" }
+thiserror.workspace = true
+uuid = { version = "1", features = ["v4"] }

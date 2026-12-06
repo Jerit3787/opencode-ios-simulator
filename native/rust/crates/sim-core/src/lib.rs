@@ -9,6 +9,7 @@ pub mod dtuhid;
 pub mod error;
 pub mod objc;
 pub mod purple;
+pub mod raw_device;
 
 pub use device::{DIGITIZER_SERVICE, Device, DeviceInfo, PURPLE_WORKSPACE_SERVICE};
 pub use dtuhid::{IndigoButton, IndigoDigitizer, IndigoKeyboard, MessageValue};

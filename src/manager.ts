@@ -79,6 +79,7 @@ import {
   screenshotToFile,
   setClipboard,
   setSimulatorAppearance,
+  setSimulatorSlowAnimations,
   setStatusBarMode,
   shutdownDevice,
   simulatorAppearance,
@@ -1258,9 +1259,7 @@ export class SimulatorManager {
 
   async setSlowAnimations(enabled: boolean): Promise<void> {
     if (!this.attached) throw new Error("Attach a simulator first.")
-    const helper = await this.ensureHid()
-    if (!helper) throw new Error("Slow animations need the native simulator helper.")
-    await helper.slowAnimations(enabled)
+    await setSimulatorSlowAnimations(this.attached.device.udid, enabled)
     this.slowAnimationsEnabled = enabled
   }
 

@@ -250,7 +250,14 @@ npm run build:hid
 
 The server part lives in `src/index.ts`; the simulator wrappers are `src/simctl.ts` and `src/axe.ts`; the GUI is `src/gui.tsx` and `src/panel.tsx`; the shared RPC contract is `src/rpc.ts`. Android support is under `src/android/`: `adb.ts`, `discovery.ts`, `proto.ts`, `grpc.ts`, `stream.ts`, `manager.ts`, `runtime.ts`, `h264.ts`, `scrcpy-protocol.ts`, `scrcpy.ts`, `screenrecord.ts`, and `video-child.ts`, with the H.264 canvas in `src/android-video-view.tsx`, the PNG canvas in `src/android-view.tsx`, and the tool in `src/android-tool.ts`.
 
-The Rust-native helper migration lives in `native/rust/`. The platform-free `sim-protocol` crate and the `opencode-sim-native --protocol-version` handshake are usable now. `IOS_SIM_HID_BIN` and `IOS_SIM_SCRCPY_BIN` opt into the Rust HID and scrcpy sidecars; the Swift and Java paths remain the defaults until each slice passes its live gate.
+The Rust-native helper migration lives in `native/rust/`. `sim-protocol`, the `opencode-sim-native --protocol-version` handshake, the HID helper, and the Android scrcpy sidecar are implemented. The HID helper has been driven end-to-end through the real TypeScript client on a booted simulator:
+
+```sh
+cargo build --manifest-path native/rust/Cargo.toml -p sim-hid
+IOS_SIM_HID_BIN="$PWD/native/rust/target/debug/ios-sim-hid" npm test
+```
+
+`IOS_SIM_HID_BIN` and `IOS_SIM_SCRCPY_BIN` opt into the Rust HID and scrcpy sidecars; the Swift and Java paths remain the defaults until each slice has a full release cycle of live use.
 
 On an iPhone Duo, taps and swipes are delivered to the active panel's own simulator touchscreen, screenshots follow the lit panel, and the live pane preview follows the lit panel through a direct VideoToolbox H.264 stream from its IOSurface (about 58-60 fps). The fragmented-MP4 fallback used by renderers without WebCodecs follows the same panel; ffmpeg is only needed for that fallback.
 

@@ -1,0 +1,13 @@
+[package]
+name = "sim-xpc"
+description = "Safe Rust wrappers over the XPC objects used by the simulator HID transport"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+block2 = "0.6"
+libc = "0.2"
+thiserror.workspace = true

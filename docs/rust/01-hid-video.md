@@ -1373,3 +1373,37 @@ Annex-B frame on stdout:
    Rust port? They are useful documentation and MIT-licensed, but the Rust port
    should not compile against them; keep them under `native/PrivateHeaders` for
    reference or move to `docs/private-headers`.
+
+## Appendix D — Implementation notes (2026-12-07)
+
+The first slice is implemented in `sim-xpc`, `sim-core`, and `sim-hid`, and
+was driven through the real TypeScript `HidHelper` on a throwaway iPhone 17 Pro
+(iOS 27.2): ready, ping, tap, swipe, Home/Lock, key, key combo, touch
+down/move/up, single- and two-finger paths, volume, rotation, keyboard, slow
+animations, and clean SIGTERM shutdown all passed. `otool -L` shows only system
+frameworks.
+
+Findings that differ from the design assumptions:
+
+- **`setCADebugOption:` differs from the header.** `SimDevice.h` declares a
+  string option and `BOOL` return, but the installed runtime's type encoding is
+  `v24@0:8I16B20` (numeric option, `void`). Calling it with an `NSString`
+  raises an Objective-C type panic. The Swift helper's call is therefore a
+  silent no-op. `sim-hid` writes the guest default
+  `com.apple.UIKit SimulatorSlowMotionAnimationState` and posts its Darwin
+  notification via `simctl spawn`, then reads the value back. The TypeScript
+  manager now uses the same `simctl` path, so slow animations work with both
+  helpers.
+- **Keyboard suppression is host UI state.** While Device Hub is frontmost,
+  the guest ignores keyboard HID events; closing Device Hub restores them.
+  This is not fixable inside the helper.
+- **No per-message DTUHID acknowledgement.** The hot path is fire-and-forget
+  `xpc_connection_send_message`; per-message barriers perturbed gestures. The
+  helper sends one barrier after connecting and one final barrier on exit.
+- **XPC connection ownership matters.** `xpc_connection_cancel` does not
+  release the connection. The Rust wrapper now cancels and releases exactly
+  once, and reclaims a reply retained by a callback that arrives after the
+  caller's timeout.
+- **`posture` remains Duo-only.** Slab devices have no hinge API; the Rust
+  helper returns `unsupported_op` with the same “no hinge” wording the
+  TypeScript manager already maps to a friendly error.

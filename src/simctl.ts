@@ -817,6 +817,57 @@ export async function setSimulatorAppearance(
   await simctl(["ui", udid, "appearance", appearance])
 }
 
+/**
+ * Slow animations are a guest UIKit default. The installed CoreSimulator
+ * runtime's `setCADebugOption:enabled:` encoding is a numeric/void method, not
+ * the string/Bool header signature, so the old helper call silently did
+ * nothing. Write the same default Xcode's SimulatorDeviceKitPlugin uses and
+ * post its Darwin notification, then read it back.
+ */
+export function slowAnimationArgs(udid: string, enabled: boolean): string[][] {
+  return [
+    [
+      "spawn",
+      udid,
+      "defaults",
+      "write",
+      "com.apple.UIKit",
+      "SimulatorSlowMotionAnimationState",
+      "-bool",
+      enabled ? "YES" : "NO",
+    ],
+    [
+      "spawn",
+      udid,
+      "notifyutil",
+      "-p",
+      "com.apple.UIKit.SimulatorSlowMotionAnimationState",
+    ],
+  ]
+}
+
+export async function setSimulatorSlowAnimations(
+  udid: string,
+  enabled: boolean,
+): Promise<void> {
+  for (const args of slowAnimationArgs(udid, enabled)) await simctl(args)
+  const result = await simctl([
+    "spawn",
+    udid,
+    "defaults",
+    "read",
+    "com.apple.UIKit",
+    "SimulatorSlowMotionAnimationState",
+  ])
+  const value = result.stdout.toString().trim()
+  const expected = enabled ? "1" : "0"
+  if (value !== expected) {
+    throw new Error(
+      `Slow animations didn't change (expected ${expected}, got ${value || "empty"}).`,
+    )
+  }
+}
+
 export async function statusBarMode(udid: string): Promise<StatusBarMode> {
   const result = await simctl(["status_bar", udid, "list"])
   return parseStatusBarMode(result.stdout.toString())

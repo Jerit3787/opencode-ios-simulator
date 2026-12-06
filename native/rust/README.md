@@ -31,5 +31,29 @@ minimum supported version. `Cargo.lock` is committed; release builds use
 | `sim-android` | Android scrcpy sidecar |
 | `sim-cli` | The multi-call `opencode-sim-native` binary |
 
-Only `sim-protocol` is implemented so far. The legacy Swift helpers remain the
-default until each Rust feature passes its live gate.
+Implemented so far:
+
+- `sim-protocol`, `sim-cli` — protocol, handshake, and `selftest`.
+- `sim-xpc`, `sim-core`, `sim-hid` — CoreSimulator/DTUHID input. Live-verified
+  through the real TypeScript HID client on a throwaway iPhone simulator.
+- `sim-android` — scrcpy 4.0 session and demux, with fake-adb integration tests.
+
+`sim-stream`, `sim-accessibility`, and `sim-duo` are still pending. The legacy
+Swift, AXe, and Java paths remain the defaults until each Rust feature has a
+full release cycle of live use.
+
+## Try the Rust HID helper
+
+```sh
+cargo build -p sim-hid
+```
+
+`IOS_SIM_HID_BIN` is read by the TypeScript `HidHelper`. Unset it to return to
+the bundled Swift helper. The live test is skipped unless a booted simulator
+UDID is supplied:
+
+```sh
+IOS_SIM_HID_UDID=<booted-udid> \
+IOS_SIM_HID_BIN="$PWD/target/debug/ios-sim-hid" \
+npm test --prefix ../.. -- src/hid-live.test.ts
+```

@@ -33,6 +33,14 @@
   server lifecycle and H.264 demux, with 44 unit and 9 integration tests.
   `IOS_SIM_SCRCPY_BIN` opts into it; the Java scrcpy path stays the default and
   the fallback.
+- The Rust `ios-sim-hid` replacement now works end-to-end through the real HID
+  client: touch, swipe, buttons, volume, keys, orientation, keyboard, and slow
+  animations all passed on a throwaway simulator. It is opt-in with
+  `IOS_SIM_HID_BIN`; the Swift helper remains the default.
+- Fixed slow animations. The installed CoreSimulator runtime ignores the
+  helper's string-based `setCADebugOption:` call, so the toggle was a silent
+  no-op. It now writes the guest UIKit default and posts its Darwin
+  notification, then reads the value back.
 
 ## 0.1.0 (2026-12-02)
 

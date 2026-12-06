@@ -19,6 +19,7 @@ import {
   simctlDeleteArgs,
   simctlEraseArgs,
   simctlRenameArgs,
+  slowAnimationArgs,
   type SimctlDevice,
 } from "./simctl"
 
@@ -55,6 +56,31 @@ describe("device lifecycle commands", () => {
     ])
     expect(simctlEraseArgs("UDID")).toEqual(["erase", "UDID"])
     expect(simctlDeleteArgs("UDID")).toEqual(["delete", "UDID"])
+  })
+})
+
+describe("slow animations", () => {
+  it("writes the guest default and posts its notification", () => {
+    expect(slowAnimationArgs("UDID", true)).toEqual([
+      [
+        "spawn",
+        "UDID",
+        "defaults",
+        "write",
+        "com.apple.UIKit",
+        "SimulatorSlowMotionAnimationState",
+        "-bool",
+        "YES",
+      ],
+      [
+        "spawn",
+        "UDID",
+        "notifyutil",
+        "-p",
+        "com.apple.UIKit.SimulatorSlowMotionAnimationState",
+      ],
+    ])
+    expect(slowAnimationArgs("UDID", false)[0]?.at(-1)).toBe("NO")
   })
 })
 

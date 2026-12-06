@@ -210,12 +210,18 @@ user-facing setting until the packaging phase.
   implements the scrcpy 4.0 session and demux (44 unit tests, 9 integration
   tests). Setting `IOS_SIM_SCRCPY_BIN` selects it; failures fall back to the
   Java scrcpy path. Live emulator acceptance is still pending.
-- **Phase 1 — in progress.** HID/DTUHID implementation is the current critical
-  path. The Swift helper remains the default until the live gate passes.
+- **Phase 1 — HID done and live-verified.** `sim-xpc`, `sim-core`, and
+  `sim-hid` implement CoreSimulator discovery, DTUHID/Indigo input, Purple
+  orientation, and every HID op. The real TypeScript `HidHelper` drove the Rust
+  binary through touch, swipe, buttons, volume, keys, orientation, keyboard,
+  and slow animations on a throwaway iPhone 17 Pro, then disposed cleanly. The
+  Swift helper remains the default; `IOS_SIM_HID_BIN` selects Rust.
+- **Next:** Phase 2 accessibility, then Phase 3 video/Duo, then universal
+  packaging and a default flip.
 
 ## Immediate work
 
-Phase 1 is the critical path:
+Phase 2 is the next critical path:
 
 1. Scaffold `native/rust/` and implement `sim-protocol` with tests.
 2. Implement `sim-core::device` and a `sim-probe` that prints a booted device.

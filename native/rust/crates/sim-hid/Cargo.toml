@@ -1,0 +1,19 @@
+[package]
+name = "sim-hid"
+description = "Rust-native ios-sim-hid replacement for simulator touch, buttons, keys, and orientation"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "ios-sim-hid"
+path = "src/main.rs"
+
+[dependencies]
+libc = "0.2"
+serde_json.workspace = true
+sim-core = { path = "../sim-core" }
+sim-protocol = { path = "../sim-protocol" }
+thiserror.workspace = true

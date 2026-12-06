@@ -21,6 +21,10 @@
 - Simulator state is now session-scoped. Each OpenCode session owns its own
   attached device, stream, HID/touch state, recorder, and launch state; RPC and
   agent tools carry the session ID, and the pane filters its own events.
+- Fixed accessibility ref taps. Agent describe now stores AXe's snapshot ID,
+  and successful ref and label taps adopt the replacement capture. Previously
+  the snapshot was never recorded, so every ref tap failed with “Run the
+  describe action before tapping a ref.”
 
 ## 0.1.0 (2026-12-02)
 

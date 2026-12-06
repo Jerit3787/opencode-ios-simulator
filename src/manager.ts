@@ -5,6 +5,7 @@ import { basename, join } from "node:path"
 import {
   AxeServe,
   axeDisplays,
+  axeSnapshotID,
   axeStatus,
   axeTapLabel,
   axeTapRef,
@@ -1622,10 +1623,9 @@ export class SimulatorManager {
   describe(agent: boolean): Promise<string> {
     if (this.androidAttached) return this.android!.describe(agent)
     return this.withServe(async (serve) => {
-      const result = (await serve.describe(agent)) as {
-        capture?: { snapshotID?: string }
-      }
-      if (agent && result.capture?.snapshotID) this.snapshotID = result.capture.snapshotID
+      const result = await serve.describe(agent)
+      const snapshotID = axeSnapshotID(result)
+      if (agent && snapshotID) this.snapshotID = snapshotID
       const text = JSON.stringify(result, null, 2)
       return text.length > 80_000 ? `${text.slice(0, 80_000)}\n… truncated` : text
     })
@@ -1766,7 +1766,7 @@ export class SimulatorManager {
     return undefined
   }
 
-  tapTarget(target: TapTarget): Promise<unknown> {
+  async tapTarget(target: TapTarget): Promise<unknown> {
     if (this.androidAttached) {
       if (!target.ref) {
         throw new Error("Android tap targets need a describe ref or x/y coordinates.")
@@ -1777,13 +1777,17 @@ export class SimulatorManager {
     const udid = this.attached.device.udid
     if (target.ref) {
       if (!this.snapshotID) throw new Error("Run the describe action before tapping a ref.")
-      return axeTapRef(udid, this.snapshotID, target.ref)
+      const capture = await axeTapRef(udid, this.snapshotID, target.ref)
+      if (capture?.snapshotID) this.snapshotID = capture.snapshotID
+      return capture
     }
-    return axeTapLabel(udid, {
+    const capture = await axeTapLabel(udid, {
       label: target.label,
       id: target.id,
       elementType: target.elementType,
     })
+    if (capture?.snapshotID) this.snapshotID = capture.snapshotID
+    return capture
   }
 
   async swipe(

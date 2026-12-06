@@ -72,7 +72,11 @@ export async function axeStatus(): Promise<AxeStatus> {
   })
 }
 
-async function axeJson(args: string[], input?: string, timeoutMs = 30_000): Promise<unknown> {
+async function axeData(
+  args: string[],
+  input?: string,
+  timeoutMs = 30_000,
+): Promise<AxeEnvelope["data"]> {
   const result = await runAxe(["--output", "json", ...args], input, timeoutMs)
   const lines = result.stdout
     .split("\n")
@@ -89,7 +93,40 @@ async function axeJson(args: string[], input?: string, timeoutMs = 30_000): Prom
   }
 
   if (envelope.didError) throw new Error(errorMessage(envelope, "AXe command failed."))
-  return envelope.data?.result ?? envelope.data?.capture ?? envelope.data
+  return envelope.data
+}
+
+async function axeJson(args: string[], input?: string, timeoutMs = 30_000): Promise<unknown> {
+  const data = await axeData(args, input, timeoutMs)
+  return data?.result ?? data?.capture ?? data
+}
+
+export type AxeCapture = {
+  snapshotID?: string
+  expiresInSeconds?: number
+  rows?: unknown[]
+  screen?: number[]
+}
+
+/**
+ * AXe versions disagree about where an agent capture lives: one returns
+ * `{capture}`, another returns the capture itself, and action results nest it
+ * under `data.capture` or `data.result.capture`. Normalize all three.
+ */
+export function axeCapture(value: unknown): AxeCapture | undefined {
+  if (!value || typeof value !== "object") return undefined
+  const record = value as Record<string, unknown>
+  const direct = record.capture
+  if (direct && typeof direct === "object") return direct as AxeCapture
+  if (typeof record.snapshotID === "string") return record as AxeCapture
+  const result = record.result
+  if (result && typeof result === "object") return axeCapture(result)
+  return undefined
+}
+
+export function axeSnapshotID(value: unknown): string | undefined {
+  const capture = axeCapture(value)
+  return typeof capture?.snapshotID === "string" ? capture.snapshotID : undefined
 }
 
 function runAxe(
@@ -170,17 +207,23 @@ export async function axeType(udid: string, text: string): Promise<void> {
 export async function axeTapLabel(
   udid: string,
   target: { label?: string; id?: string; elementType?: string },
-): Promise<void> {
+): Promise<AxeCapture | undefined> {
   const args = ["tap", "--udid", udid, "--wait-timeout", "2"]
   if (target.label) args.push("--label", target.label)
   else if (target.id) args.push("--id", target.id)
   else throw new Error("A label or id is required.")
   if (target.elementType) args.push("--element-type", target.elementType)
-  await axeJson(args)
+  return axeCapture(await axeData(args))
 }
 
-export async function axeTapRef(udid: string, snapshotID: string, ref: string): Promise<void> {
-  await axeJson(["tap", "--agent", "--udid", udid, "--snapshot-id", snapshotID, "--ref", ref])
+export async function axeTapRef(
+  udid: string,
+  snapshotID: string,
+  ref: string,
+): Promise<AxeCapture | undefined> {
+  return axeCapture(
+    await axeData(["tap", "--agent", "--udid", udid, "--snapshot-id", snapshotID, "--ref", ref]),
+  )
 }
 
 export type AxeServeReply = {

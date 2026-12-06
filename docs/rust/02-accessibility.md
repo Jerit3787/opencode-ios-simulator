@@ -9,6 +9,9 @@
 - **Related:** `01-hid-video.md` owns the input/video replacement;
   `03-packaging-android.md` owns workspace packaging and Android. This document
   owns the accessibility slice and its wire protocol.
+- **Verified against:** AXe 2.1.1 on Xcode 27.2 / iOS 27.2, including the
+  installed binary's symbols and live `displays`, `describe-ui`, `tap`, `type`,
+  and `screenshot` JSON shapes.
 
 ## Summary
 
@@ -180,6 +183,12 @@ Verified locally with AXe v2.1.1 on Xcode 27.2 / iOS 27.2, iPhone 17 Pro:
   (`manager.ts:765-782`).
 
 Concrete gaps relevant to a Rust replacement:
+
+> **Fixed after this review (2026-12-06):** gaps 2 and 3 are corrected in
+> `src/axe.ts` and `src/manager.ts`. Agent describe now stores the snapshot ID,
+> and ref/label taps adopt AXe's replacement capture. A live test on a
+> throwaway iPhone 17 Pro simulator verified Home → Settings by ref. The other
+> gaps remain.
 
 1. **No request IDs.** FIFO is adequate only while every command produces
    exactly one line. A warning line, a duplicate reply, or a process restart can
@@ -422,7 +431,8 @@ The private headers are in the AXe/IDBKit tree (MIT-licensed IDBKit files):
 
 - `AXPTranslator` — singleton; `sharedInstance`; `frontmostApplicationWithDisplayId:bridgeDelegateToken:`;
   `objectAtPoint:displayId:bridgeDelegateToken:`; `macPlatformElementFromTranslation:`;
-  `sendRequest:`.
+  `sendTranslatorRequest:` (AXe's element adapter also calls a private
+  `sendRequest:` variant).
 - `AXPTranslationObject` — `pid`, `objectID`, `bridgeDelegateToken`,
   `rawElementData`, `isApplicationElement`.
 - `AXPTranslatorRequest` — `requestType`, `attributeType`, `actionType`,
@@ -973,6 +983,11 @@ Codes (align with AXe where possible):
 | `inputIncomplete` | input started but cleanup/response unclear | no replay | yes/unknown |
 | `responseTooLarge` | tree/screenshot exceeds limit | page/omit embed | maybe |
 | `internal` | bug/exception | report | unknown |
+
+Per 03, fallback to the legacy backend is allowed for `unsupported_op`,
+`unsupported_feature`, `not_implemented`, `helperUnavailable`,
+`frameworkUnavailable`, and `unsupportedDevice`. Do not fallback for a user
+error such as `targetAmbiguous`, and never fallback after `sentInput: true`.
 
 Every error includes `sentInput` (false by default) and, when a capture is
 available, the fresh `capture`. That is what lets the agent replan without

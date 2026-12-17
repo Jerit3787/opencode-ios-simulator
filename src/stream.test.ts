@@ -3,8 +3,10 @@ import { DEFAULT_STREAM_SETTINGS } from "./settings"
 import {
   AccessUnitFramer,
   SimulatorStream,
+  parseSurfaceControl,
   rewriteHlsPlaylist,
   streamSettingsFromQuery,
+  surfaceDimensions,
 } from "./stream"
 
 describe("streamSettingsFromQuery", () => {
@@ -118,6 +120,80 @@ describe("SimulatorStream URLs", () => {
     expect(url.searchParams.get("e")).toBe("9")
     expect(url.searchParams.get("scale")).toBe("0.5")
     expect(url.searchParams.get("bitrate")).toBe("4000000")
+  })
+
+  it("builds the live surface WebSocket URL with display geometry", () => {
+    const stream = new SimulatorStream()
+    const raw = stream.surfaceUrl(
+      "UDID",
+      9,
+      { scale: 0.5, bitrate: 4_000_000, androidWidth: 540, macClipboard: true },
+      { width: 402, height: 874, scale: 3 },
+    )
+    expect(raw.startsWith("ws://127.0.0.1:")).toBe(true)
+    const url = new URL(raw)
+    expect(url.pathname).toBe("/stream-ws")
+    expect(url.searchParams.get("udid")).toBe("UDID")
+    expect(url.searchParams.get("e")).toBe("9")
+    expect(url.searchParams.get("scale")).toBe("0.5")
+    expect(url.searchParams.get("bitrate")).toBe("4000000")
+    expect(url.searchParams.get("dw")).toBe("402")
+    expect(url.searchParams.get("dh")).toBe("874")
+    expect(url.searchParams.get("ds")).toBe("3")
+  })
+})
+
+describe("surfaceDimensions", () => {
+  it("caps the pane's short side for portrait and landscape", () => {
+    expect(surfaceDimensions({ width: 402, height: 874, scale: 3 }, 0.5)).toEqual({
+      width: 360,
+      height: 783,
+    })
+    expect(surfaceDimensions({ width: 874, height: 402, scale: 3 }, 0.5)).toEqual({
+      width: 783,
+      height: 360,
+    })
+  })
+
+  it("does not upscale past a low-resolution helper stream", () => {
+    expect(surfaceDimensions({ width: 402, height: 874, scale: 3 }, 0.25)).toEqual({
+      width: 302,
+      height: 657,
+    })
+  })
+})
+
+describe("parseSurfaceControl", () => {
+  it("accepts normalized touch controls", () => {
+    expect(parseSurfaceControl('{"type":"touch","phase":"down","x":0.25,"y":0.5}')).toEqual({
+      type: "touch",
+      phase: "down",
+      x: 0.25,
+      y: 0.5,
+    })
+    expect(parseSurfaceControl('{"type":"touch","phase":"move","x":0,"y":1}')).toEqual({
+      type: "touch",
+      phase: "move",
+      x: 0,
+      y: 1,
+    })
+    expect(parseSurfaceControl('{"type":"touch","phase":"up","x":0.5,"y":0.5}')).toEqual({
+      type: "touch",
+      phase: "up",
+      x: 0.5,
+      y: 0.5,
+    })
+  })
+
+  it("rejects malformed, unknown, or out-of-range controls", () => {
+    expect(parseSurfaceControl("")).toBeUndefined()
+    expect(parseSurfaceControl("not json")).toBeUndefined()
+    expect(parseSurfaceControl("[]")).toBeUndefined()
+    expect(parseSurfaceControl('{"type":"other","phase":"down","x":0.5,"y":0.5}')).toBeUndefined()
+    expect(parseSurfaceControl('{"type":"touch","phase":"cancel","x":0.5,"y":0.5}')).toBeUndefined()
+    expect(parseSurfaceControl('{"type":"touch","phase":"down","x":-0.1,"y":0.5}')).toBeUndefined()
+    expect(parseSurfaceControl('{"type":"touch","phase":"down","x":0.5,"y":1.1}')).toBeUndefined()
+    expect(parseSurfaceControl('{"type":"touch","phase":"down","x":"0.5","y":0.5}')).toBeUndefined()
   })
 })
 

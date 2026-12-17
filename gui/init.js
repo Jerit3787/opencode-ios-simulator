@@ -24,6 +24,15 @@ module.exports = plugin.defineWindow((ctx) => {
   const System = ctx.GetService("System")
   const Workspace = ctx.GetService("Workspace")
   const Images = ctx.GetService("Images")
+  let WebSocket
+  try {
+    const service = ctx.GetService("WebSocket")
+    if (service && typeof service.Connect === "function") WebSocket = service
+  } catch {
+    // Older hosts do not expose the client WebSocket service; the pane then
+    // falls back to HLS/frame polling.
+    WebSocket = undefined
+  }
 
   const env = {
     ctx,
@@ -38,6 +47,7 @@ module.exports = plugin.defineWindow((ctx) => {
     System,
     Workspace,
     Images,
+    WebSocket,
     changed: ctx.CreateSignal(),
     disposed: false,
     panels: new Map(),

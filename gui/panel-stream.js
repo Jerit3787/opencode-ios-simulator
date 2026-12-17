@@ -132,6 +132,12 @@ const DRAG_MOVE_THRESHOLD = 0.006
 const DRAG_TAP_THRESHOLD = 0.014
 const LIVE_MOVE_MIN_DELTA = 0.0015
 const SWIPE_DURATION = 0.25
+// A two-finger scroll delta in logical points maps to a touch drag of the
+// same distance across the fitted screen; slower/faster feel is tuned here.
+const SCROLL_TOUCH_GAIN = 1
+const SCROLL_WHEEL_LINE_SCALE = 12
+const SCROLL_TOUCH_MIN = 0.03
+const SCROLL_TOUCH_MAX = 0.97
 
 /**
  * @param {{ x: number, y: number }} start
@@ -150,6 +156,36 @@ function dragMoved(start, point, threshold = DRAG_MOVE_THRESHOLD) {
 function shouldSendLiveMove(last, next, minDelta = LIVE_MOVE_MIN_DELTA) {
   if (!last) return true
   return Math.hypot(next.x - last.x, next.y - last.y) >= minDelta
+}
+
+/**
+ * Converts a trackpad/wheel scroll event over a fitted screen into a
+ * normalized touch-drag delta. Scrolling content down corresponds to dragging
+ * a finger up, so the drag direction is the negative of the scroll delta.
+ * @param {any} event
+ * @param {number} [gain]
+ * @returns {{ nx: number, ny: number, dx: number, dy: number } | undefined}
+ */
+function scrollTouchDelta(event, gain = SCROLL_TOUCH_GAIN) {
+  if (!event || typeof event !== "object") return undefined
+  if (event.inside === false) return undefined
+  if (typeof event.nx !== "number" || typeof event.ny !== "number") return undefined
+  if (!Number.isFinite(event.nx) || !Number.isFinite(event.ny)) return undefined
+  const rawX = typeof event.dx === "number" && Number.isFinite(event.dx) ? event.dx : 0
+  const rawY = typeof event.dy === "number" && Number.isFinite(event.dy) ? event.dy : 0
+  if (rawX === 0 && rawY === 0) return undefined
+  const width = typeof event.width === "number" && event.width > 0 ? event.width : 300
+  const height = typeof event.height === "number" && event.height > 0 ? event.height : 650
+  const safeGain = Number.isFinite(gain) && gain > 0 ? gain : SCROLL_TOUCH_GAIN
+  // Trackpad deltas are already pixel-precise points; wheel notches arrive as
+  // coarse lines, so give them a line-to-points boost.
+  const unitScale = event.precise === false ? SCROLL_WHEEL_LINE_SCALE : 1
+  return {
+    nx: Math.min(1, Math.max(0, event.nx)),
+    ny: Math.min(1, Math.max(0, event.ny)),
+    dx: rawX === 0 ? 0 : -((rawX * unitScale) / width) * safeGain,
+    dy: rawY === 0 ? 0 : -((rawY * unitScale) / height) * safeGain,
+  }
 }
 
 /**
@@ -184,6 +220,10 @@ module.exports = {
   DRAG_MOVE_THRESHOLD,
   DRAG_TAP_THRESHOLD,
   LIVE_MOVE_MIN_DELTA,
+  SCROLL_TOUCH_GAIN,
+  SCROLL_TOUCH_MAX,
+  SCROLL_TOUCH_MIN,
+  SCROLL_WHEEL_LINE_SCALE,
   SWIPE_DURATION,
   bezelMaxWidth,
   dragMoved,
@@ -193,6 +233,7 @@ module.exports = {
   pointerPoint,
   sameStreamDevice,
   screenChrome,
+  scrollTouchDelta,
   shouldFallbackAndroidPaint,
   shouldFallbackAndroidVideo,
   shouldSendLiveMove,

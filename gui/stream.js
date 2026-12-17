@@ -74,6 +74,48 @@ function imageStatus(Images, image) {
   }
 }
 
+function parseSurfaceInit(text) {
+  if (typeof text !== "string" || text.length === 0) return null
+  let message
+  try {
+    message = JSON.parse(text)
+  } catch {
+    return null
+  }
+  if (!message || typeof message !== "object" || message.type !== "init") return null
+  const { width, height } = message
+  if (
+    typeof width !== "number" ||
+    typeof height !== "number" ||
+    !Number.isInteger(width) ||
+    !Number.isInteger(height) ||
+    width <= 0 ||
+    height <= 0 ||
+    width > 4096 ||
+    height > 4096 ||
+    width * height > 4_000_000
+  ) {
+    return null
+  }
+  return { width, height }
+}
+
+/**
+ * Validates a binary RGBA frame before uploading it to the live surface.
+ * @param {unknown} bytes
+ * @param {number} width
+ * @param {number} height
+ */
+function isSurfaceFrame(bytes, width, height) {
+  if (!bytes || typeof bytes !== "object") return false
+  const length = /** @type {{ length?: unknown }} */ (bytes).length
+  if (typeof length !== "number") return false
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) {
+    return false
+  }
+  return length === width * height * 4
+}
+
 /** @param {any} entry */
 function shouldFetchFrame(entry) {
   if (!entry || !entry.active || entry.closed || entry.fetchingFrame) return false
@@ -90,6 +132,8 @@ module.exports = {
   FRAME_MAX_SIZE,
   decodePngImage,
   imageStatus,
+  isSurfaceFrame,
+  parseSurfaceInit,
   releaseImage,
   replaceImage,
   shouldFetchFrame,

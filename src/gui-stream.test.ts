@@ -153,4 +153,21 @@ describe("gui/stream image helpers", () => {
     expect(stream.shouldRefreshState({ ...entry, active: false })).toBe(false)
     expect(stream.shouldRefreshState({ ...entry, fetchingState: true })).toBe(false)
   })
+
+  it("parses live surface init frames and validates RGBA frame bytes", () => {
+    expect(stream.parseSurfaceInit('{"type":"init","width":360,"height":783}')).toEqual({
+      width: 360,
+      height: 783,
+    })
+    expect(stream.parseSurfaceInit('{"type":"frame","width":360,"height":783}')).toBeNull()
+    expect(stream.parseSurfaceInit("not json")).toBeNull()
+    expect(stream.parseSurfaceInit('{"type":"init","width":0,"height":783}')).toBeNull()
+    expect(stream.parseSurfaceInit('{"type":"init","width":360,"height":1.5}')).toBeNull()
+    expect(stream.parseSurfaceInit('{"type":"init","width":5000,"height":10}')).toBeNull()
+
+    expect(stream.isSurfaceFrame(new Uint8Array(8), 2, 1)).toBe(true)
+    expect(stream.isSurfaceFrame(new Uint8Array(7), 2, 1)).toBe(false)
+    expect(stream.isSurfaceFrame(null, 2, 1)).toBe(false)
+    expect(stream.isSurfaceFrame(new Uint8Array(8), 0, 1)).toBe(false)
+  })
 })

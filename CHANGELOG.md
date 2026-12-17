@@ -2,19 +2,36 @@
 
 ## Unreleased
 
-- The iOS pane now streams live video again through OpenCode's native
-  `ui.video` player using an HLS endpoint from `src/stream.ts`. The Swift
-  stream helper gained `--keyframe` (one-second keyframes for HLS), ffmpeg
-  remuxes each live stream with a silent AAC track (AVPlayer stalls on
-  video-only live HLS), and `state()` exposes `streamHlsUrl` alongside the
-  existing H.264/fMP4 URLs. Taps, swipes, and live touch are routed through a
-  `ui.box` drag wrapper around the video. When video is unavailable or fails,
-  the screenshot `frame` RPC fallback preloads each decoded image and swaps it
-  in only after it finishes loading, removing the placeholder flash/flicker
-  between frames.
+- Restored low display latency for the iOS pane with a raw RGBA surface
+  stream. `state()` now exposes `streamSurfaceUrl`; the token-gated loopback
+  `/stream-ws` WebSocket decodes the Swift helper's H.264 via ffmpeg into
+  pane-sized RGBA frames (short side up to 360 px, 30 fps) and uploads them
+  with `Images.CreateSurface`/`Images.UpdateRgba`. Duplicate and congested
+  frames are dropped, and taps, drags, and trackpad/wheel scroll drags return
+  over the same socket as JSON touch controls instead of an RPC round trip.
+  Measured pane display lag fell from ~1.94 s with HLS to ~0.07–0.12 s, with
+  ~0.24 s total click-to-visible response.
+- Added trackpad two-finger and wheel scrolling over the live simulator
+  surface: `ui.surface` `onScroll` deltas become continuous synthetic touch
+  drags in both axes, lift after ~120 ms without events (so momentum works),
+  and re-anchor when a long drag reaches an edge.
+- `gui/plugin.toml` now declares the `network` capability alongside
+  `server-write` so the GUI can open the loopback surface WebSocket; if the
+  host or socket is unavailable the pane still falls back to HLS then frames.
+- The iOS pane can stream live video through OpenCode's native `ui.video`
+  player using the HLS endpoint from `src/stream.ts` as a fallback when the
+  low-latency surface stream is unavailable. The Swift stream helper gained
+  `--keyframe` (one-second keyframes for HLS), ffmpeg remuxes each live stream
+  with a silent AAC track (AVPlayer stalls on video-only live HLS), and
+  `state()` exposes `streamHlsUrl` alongside the existing H.264/fMP4 and
+  surface URLs. When HLS is active, taps, swipes, and live touch are routed
+  through a `ui.box` drag wrapper around the video. When the surface stream and
+  HLS are unavailable or fail, the screenshot `frame` RPC fallback preloads
+  each decoded image and swaps it in only after it finishes loading, removing
+  the placeholder flash/flicker between frames.
 - Migrated the Desktop GUI to OpenCode 2.6.0's Psychoscript GUI plugin
   format: `gui/plugin.toml` (id `ios-simulator`, contract `1.15`,
-  `capabilities = ["server-write"]`) and CommonJS `gui/*.js` modules using
+  `capabilities = ["server-write", "network"]`) and CommonJS `gui/*.js` modules using
   `@opencode/plugin` `defineWindow` and `@opencode/ui`. Removed the prebuilt
   `dist/gui-experimental.cjs`, Vite/Solid build config and dependencies, old
   TSX GUI components and their DOM tests; `@opencode/plugin` is bumped to

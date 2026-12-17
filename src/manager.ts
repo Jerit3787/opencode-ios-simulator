@@ -53,7 +53,7 @@ import { HidHelper, ensureHidBinary, hidConnectionLost } from "./hid"
 import { writePreviewsPage } from "./previews"
 import { findCrashReport, formatCrashReport, type CrashReportMatch } from "./crashes"
 import { androidKey, iosKey, type NamedKey } from "./keys"
-import { SimulatorStream } from "./stream"
+import { SimulatorStream, type SurfaceControlMessage } from "./stream"
 import { TouchStream } from "./touch"
 import {
   DEFAULT_STREAM_SETTINGS,
@@ -323,7 +323,9 @@ export class SimulatorManager {
     })
     this.axe = await axeStatus()
     try {
-      this.stream = new SimulatorStream()
+      this.stream = new SimulatorStream({
+        onSurfaceTouch: (message) => this.handleSurfaceTouch(message),
+      })
       await this.stream.listen()
     } catch {
       this.stream = undefined
@@ -480,6 +482,20 @@ export class SimulatorManager {
               this.duoDisplayId,
               this.duoScreen,
             ),
+            ...(this.duoDisplayId === undefined && this.attached.display
+              ? {
+                  streamSurfaceUrl: this.stream.surfaceUrl(
+                    this.attached.device.udid,
+                    this.streamEpoch,
+                    this.settings,
+                    {
+                      width: this.attached.display.width,
+                      height: this.attached.display.height,
+                      scale: this.attached.display.scale,
+                    },
+                  ),
+                }
+              : {}),
           }
         : {}),
       ...(this.attached?.display ? { display: this.attached.display } : {}),
@@ -1970,6 +1986,17 @@ export class SimulatorManager {
     )
     this.touchUdid = udid
     return this.touchStream
+  }
+
+  private handleSurfaceTouch(message: SurfaceControlMessage): void {
+    if (this.disposed || this.androidAttached || !this.attached) return
+    const run =
+      message.phase === "down"
+        ? this.touchDown(message.x, message.y, "percent")
+        : message.phase === "move"
+          ? this.touchMove(message.x, message.y, "percent")
+          : this.touchUp(message.x, message.y, "percent")
+    void run.catch(() => undefined)
   }
 
   private async dispatchTouch(

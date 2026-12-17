@@ -35,14 +35,19 @@ const {
   pointerGesture,
   pointerPoint,
   sameStreamDevice,
+  SCROLL_TOUCH_MAX,
+  SCROLL_TOUCH_MIN,
   screenChrome,
+  scrollTouchDelta,
   shouldSendLiveMove,
   showsScreenPlaceholder,
   supportsRotation,
 } = panelStream
 
 const VIDEO_STREAM_GRACE_MS = 4000
+const SURFACE_READY_TIMEOUT_SECONDS = 8
 const FRAME_READY_POLL_SECONDS = 0.02
+const SCROLL_IDLE_LIFT_SECONDS = 0.12
 
 const MENU_BUTTON_STYLE = Object.freeze({
   variant: "ghost-muted",
@@ -181,6 +186,179 @@ function syncVideo(entry, next) {
   entry.videoStartedAt = Date.now()
 }
 
+function surfaceSupported(env) {
+  return !!(
+    env &&
+    env.WebSocket &&
+    typeof env.WebSocket.Connect === "function" &&
+    env.Images &&
+    typeof env.Images.CreateSurface === "function" &&
+    typeof env.Images.UpdateRgba === "function"
+  )
+}
+
+function stateSurfaceUrl(entry) {
+  const state = entry && entry.state
+  const attached = state && state.attached
+  if (!attached || attached.kind !== "ios") return undefined
+  const url = state.streamSurfaceUrl
+  return typeof url === "string" && url.length > 0 ? url : undefined
+}
+
+function surfaceRequested(entry) {
+  const url = stateSurfaceUrl(entry)
+  return !!(url && entry.surfaceFailedUrl !== url)
+}
+
+function liveSurface(entry) {
+  return !!(surfaceRequested(entry) && entry.surfaceLive && entry.surfaceImage)
+}
+
+function framesPaused(env, entry) {
+  if (surfaceRequested(entry)) return !!(entry.surfaceLive && entry.surfaceImage)
+  return videoStreaming(env, entry)
+}
+
+function closeSurface(env, entry) {
+  if (!entry) return
+  liftScrollTouch(env, entry, !entry.closed && !env.disposed)
+  if (entry.surfaceReadyTimer) {
+    cancelHandle(entry.surfaceReadyTimer)
+    entry.surfaceReadyTimer = null
+  }
+  const socket = entry.surfaceSocket
+  const image = entry.surfaceImage
+  entry.surfaceSocket = undefined
+  entry.surfaceImage = undefined
+  entry.surfaceWidth = undefined
+  entry.surfaceHeight = undefined
+  entry.surfaceLive = false
+  if (socket) {
+    try {
+      socket.Close()
+    } catch {
+      // The host may already have closed the connection.
+    }
+  }
+  if (image) stream.releaseImage(env.Images, image)
+}
+
+function failSurface(env, entry, handle) {
+  if (!entry || entry.closed || env.disposed) return
+  if (handle && entry.surfaceSocket !== handle) return
+  const failed = entry.surfaceUrl || stateSurfaceUrl(entry)
+  closeSurface(env, entry)
+  if (failed) entry.surfaceFailedUrl = failed
+  markFrameActive(entry)
+  env.redraw()
+}
+
+function onSurfaceMessage(env, entry, handle, message) {
+  if (!entry || entry.closed || env.disposed || entry.surfaceSocket !== handle) return
+  if (!message || typeof message !== "object") return
+  if (message.binary) {
+    const image = entry.surfaceImage
+    const width = entry.surfaceWidth
+    const height = entry.surfaceHeight
+    if (!image || typeof width !== "number" || typeof height !== "number") return
+    const bytes = message.bytes
+    if (!stream.isSurfaceFrame(bytes, width, height)) return
+    let ok = false
+    try {
+      ok = !!env.Images.UpdateRgba(image, bytes, width, height)
+    } catch {
+      ok = false
+    }
+    if (!ok) {
+      failSurface(env, entry, handle)
+      return
+    }
+    if (!entry.surfaceLive) {
+      entry.surfaceLive = true
+      if (entry.frameError) entry.frameError = undefined
+      if (entry.error) entry.error = undefined
+      if (entry.surfaceReadyTimer) {
+        cancelHandle(entry.surfaceReadyTimer)
+        entry.surfaceReadyTimer = null
+      }
+      env.redraw()
+    }
+    return
+  }
+  if (typeof message.text !== "string") return
+  const init = stream.parseSurfaceInit(message.text)
+  if (!init) return
+  if (
+    entry.surfaceImage &&
+    entry.surfaceWidth === init.width &&
+    entry.surfaceHeight === init.height
+  ) {
+    return
+  }
+  if (entry.surfaceImage) {
+    stream.replaceImage(env.Images, entry.surfaceImage, null)
+    entry.surfaceImage = undefined
+  }
+  let image
+  try {
+    image = env.Images.CreateSurface(init.width, init.height)
+  } catch {
+    image = null
+  }
+  if (!image) {
+    failSurface(env, entry, handle)
+    return
+  }
+  entry.surfaceImage = image
+  entry.surfaceWidth = init.width
+  entry.surfaceHeight = init.height
+  entry.surfaceLive = false
+}
+
+function openSurface(env, entry, url) {
+  let handle
+  try {
+    handle = env.WebSocket.Connect(url)
+  } catch {
+    handle = undefined
+  }
+  if (!handle) {
+    failSurface(env, entry)
+    return
+  }
+  entry.surfaceSocket = handle
+  entry.surfaceImage = undefined
+  entry.surfaceWidth = undefined
+  entry.surfaceHeight = undefined
+  entry.surfaceLive = false
+  handle.Message.Connect((message) => onSurfaceMessage(env, entry, handle, message))
+  handle.Error.Connect(() => failSurface(env, entry, handle))
+  handle.Closed.Connect(() => failSurface(env, entry, handle))
+  entry.surfaceReadyTimer = task.delay(SURFACE_READY_TIMEOUT_SECONDS, () => {
+    entry.surfaceReadyTimer = null
+    if (entry.surfaceSocket === handle && !entry.surfaceLive) {
+      failSurface(env, entry, handle)
+    }
+  })
+}
+
+function syncSurface(env, entry) {
+  if (!entry) return
+  const desired =
+    !entry.closed && !env.disposed && entry.active ? stateSurfaceUrl(entry) : undefined
+  if (entry.surfaceUrl !== desired) {
+    closeSurface(env, entry)
+    entry.surfaceUrl = desired
+    entry.surfaceFailedUrl = undefined
+  }
+  if (!desired || entry.surfaceSocket || entry.surfaceFailedUrl === desired) return
+  if (!surfaceSupported(env)) {
+    entry.surfaceFailedUrl = desired
+    return
+  }
+  openSurface(env, entry, desired)
+}
+
 function clearPendingFrame(env, entry) {
   if (!entry) return
   if (entry.pendingFrameTimer) {
@@ -236,6 +414,9 @@ function clearFrame(env, entry) {
     cancelHandle(entry.frameTimer)
     entry.frameTimer = null
   }
+  closeSurface(env, entry)
+  entry.surfaceUrl = undefined
+  entry.surfaceFailedUrl = undefined
   entry.videoUrl = undefined
   entry.videoFailedUrl = undefined
   entry.videoStartedAt = 0
@@ -288,6 +469,7 @@ function applyState(env, entry, next) {
     entry.deviceOptions = undefined
   }
   syncVideo(entry, next)
+  syncSurface(env, entry)
   return true
 }
 
@@ -375,7 +557,7 @@ async function loadFrame(env, entry) {
   if (!entry || entry.closed || env.disposed || entry.fetchingFrame) return
   const state = entry.state
   if (!state || !state.attached || state.busy) return
-  if (videoStreaming(env, entry)) return
+  if (framesPaused(env, entry)) return
   entry.fetchingFrame = true
   try {
     const shot = await rpcFor(env, entry)("frame", {
@@ -493,7 +675,12 @@ function startPanel(env, entry) {
       tick += 1
       if (!entry.active) continue
       if (tick % STATE_POLL_TICKS === 0) void refreshState(env, entry)
-      if (entry.videoUrl && entry.videoFailedUrl !== entry.videoUrl && videoFailed(env, entry)) {
+      if (
+        !surfaceRequested(entry) &&
+        entry.videoUrl &&
+        entry.videoFailedUrl !== entry.videoUrl &&
+        videoFailed(env, entry)
+      ) {
         entry.videoFailedUrl = entry.videoUrl
         markFrameActive(entry)
         env.redraw()
@@ -504,7 +691,7 @@ function startPanel(env, entry) {
           ? FRAME_POLL_SECONDS
           : FRAME_SLOW_POLL_SECONDS) * 1000
       if (
-        !videoStreaming(env, entry) &&
+        !framesPaused(env, entry) &&
         stream.shouldFetchFrame(entry) &&
         now >= (entry.frameRetryAt || 0) &&
         now - (entry.frameFetchedAt || 0) >= interval
@@ -538,6 +725,9 @@ function ensurePanel(env, props) {
   }
   const wasActive = entry.active
   entry.active = !!(props && props.active)
+  if (entry.active !== wasActive) {
+    syncSurface(env, entry)
+  }
   if (entry.active && !wasActive) {
     void refreshState(env, entry)
     void loadDevices(env, entry)
@@ -1057,6 +1247,16 @@ function togglePicker(env, entry) {
 }
 
 function sendLiveTouch(env, entry, phase, point) {
+  const socket = entry && entry.surfaceSocket
+  if (socket && entry.surfaceLive && surfaceRequested(entry)) {
+    try {
+      if (socket.Send(JSON.stringify({ type: "touch", phase, x: point.x, y: point.y }))) {
+        return
+      }
+    } catch {
+      // Fall through to the RPC path if the socket is going away.
+    }
+  }
   const method =
     phase === "down" ? "touchDown" : phase === "move" ? "touchMove" : "touchUp"
   const rpc = rpcFor(env, entry)
@@ -1081,6 +1281,77 @@ function sendLiveTouch(env, entry, phase, point) {
   })
 }
 
+function clampScrollPoint(value) {
+  return Math.min(SCROLL_TOUCH_MAX, Math.max(SCROLL_TOUCH_MIN, value))
+}
+
+function liftScrollTouch(env, entry, send) {
+  const state = entry && entry.scrollTouch
+  if (!state) return
+  if (state.timer) cancelHandle(state.timer)
+  entry.scrollTouch = undefined
+  if (send && !entry.closed && !env.disposed) {
+    sendLiveTouch(env, entry, "up", { x: state.x, y: state.y })
+  }
+}
+
+/**
+ * Trackpad/wheel scrolling over the screen drives a continuous touch drag:
+ * down on the first scroll event, moved by each delta (with momentum events
+ * keeping the drag alive), then lifted after a short idle gap or when the
+ * pointer hits an edge and re-anchors.
+ */
+function onSurfaceScroll(env, entry, event) {
+  if (!entry || entry.closed || env.disposed) return
+  if (!currentAttached(entry) || isBusyEntry(entry)) return
+  if (entry.drag) return
+  if (!(entry.state && entry.state.liveTouch === true)) return
+  const delta = scrollTouchDelta(event)
+  if (!delta) return
+  markFrameActive(entry)
+  let state = entry.scrollTouch
+  if (!state) {
+    const x = clampScrollPoint(delta.nx)
+    const y = clampScrollPoint(delta.ny)
+    state = entry.scrollTouch = { x, y, timer: null }
+    sendLiveTouch(env, entry, "down", { x, y })
+  }
+  let remainingX = delta.dx
+  let remainingY = delta.dy
+  for (let step = 0; step < 4; step += 1) {
+    if (Math.abs(remainingX) < 1e-6 && Math.abs(remainingY) < 1e-6) break
+    const clampedX = clampScrollPoint(state.x + remainingX)
+    const clampedY = clampScrollPoint(state.y + remainingY)
+    const usedX = clampedX - state.x
+    const usedY = clampedY - state.y
+    remainingX -= usedX
+    remainingY -= usedY
+    if (Math.abs(usedX) > 1e-6 || Math.abs(usedY) > 1e-6) {
+      state.x = clampedX
+      state.y = clampedY
+      sendLiveTouch(env, entry, "move", { x: state.x, y: state.y })
+    }
+    if (Math.abs(remainingX) < 1e-6 && Math.abs(remainingY) < 1e-6) break
+    // The drag reached an edge: lift and re-anchor on the opposite side so a
+    // long scroll keeps moving instead of sticking to the edge.
+    sendLiveTouch(env, entry, "up", { x: state.x, y: state.y })
+    state.x = clampScrollPoint(
+      remainingX > 0 ? 0.35 : remainingX < 0 ? 0.65 : state.x,
+    )
+    state.y = clampScrollPoint(
+      remainingY > 0 ? 0.35 : remainingY < 0 ? 0.65 : state.y,
+    )
+    sendLiveTouch(env, entry, "down", { x: state.x, y: state.y })
+  }
+  if (state.timer) cancelHandle(state.timer)
+  state.timer = task.delay(SCROLL_IDLE_LIFT_SECONDS, () => {
+    const current = entry.scrollTouch
+    if (!current) return
+    current.timer = null
+    liftScrollTouch(env, entry, true)
+  })
+}
+
 function onSurfaceDown(env, entry, event) {
   if (!currentAttached(entry) || isBusyEntry(entry)) return
   if (event && event.button && event.button !== "left" && event.button !== "none") {
@@ -1088,6 +1359,7 @@ function onSurfaceDown(env, entry, event) {
   }
   const point = pointerPoint(event)
   if (!point) return
+  liftScrollTouch(env, entry, true)
   markFrameActive(entry)
   const live = !!(entry.state && entry.state.liveTouch === true)
   entry.drag = {
@@ -1827,9 +2099,11 @@ function buildBezel(env, entry, props, display, attached, busy, zoom, ratio, tab
         }
       })()
     : "none"
-  const liveVideo = !!videoUsable(env, entry)
+  const surfaceLive = liveSurface(entry)
+  const liveVideo = !surfaceLive && !surfaceRequested(entry) && !!videoUsable(env, entry)
   const hasFrame = !!entry.framePng && frameStatus !== "failed"
   const placeholder =
+    !surfaceLive &&
     !liveVideo &&
     showsScreenPlaceholder({
       hasFrame,
@@ -1855,7 +2129,28 @@ function buildBezel(env, entry, props, display, attached, busy, zoom, ratio, tab
       ),
     )
   }
-  if (liveVideo) {
+  if (surfaceLive) {
+    screenChildren.push(
+      ui.surface({
+        key: "sim-surface",
+        image: entry.surfaceImage,
+        w: "full",
+        h: "full",
+        fit: "contain",
+        radius: chrome.screenRadius,
+        placeholder: "bg-base",
+        label: `${attached.name} screen`,
+        onPointerDown: canAct
+          ? (event) => onSurfaceDown(env, entry, event)
+          : undefined,
+        onPointerMove: canAct
+          ? (event) => onSurfaceMove(env, entry, event)
+          : undefined,
+        onPointerUp: canAct ? (event) => onSurfaceUp(env, entry, event) : undefined,
+        onScroll: canAct ? (event) => onSurfaceScroll(env, entry, event) : undefined,
+      }),
+    )
+  } else if (liveVideo) {
     screenChildren.push(
       ui.box(
         {
@@ -1897,6 +2192,7 @@ function buildBezel(env, entry, props, display, attached, busy, zoom, ratio, tab
           ? (event) => onSurfaceMove(env, entry, event)
           : undefined,
         onPointerUp: canAct ? (event) => onSurfaceUp(env, entry, event) : undefined,
+        onScroll: canAct ? (event) => onSurfaceScroll(env, entry, event) : undefined,
       }),
     )
   }
@@ -2327,6 +2623,13 @@ function buildPanel(env, view, props, entry) {
 function panelVersion(env, entry, props, view) {
   const status = stream.imageStatus(env.Images, entry.frameImage)
   const video = entry.videoUrl ? `${videoFailed(env, entry) ? "failed" : "active"}` : "none"
+  const surface = liveSurface(entry)
+    ? "live"
+    : surfaceRequested(entry)
+      ? "starting"
+      : stateSurfaceUrl(entry)
+        ? "fallback"
+        : "none"
   const w = props && typeof props.width === "number" ? props.width : 0
   const h = props && typeof props.height === "number" ? props.height : 0
   const active = props && props.active ? 1 : 0
@@ -2334,7 +2637,7 @@ function panelVersion(env, entry, props, view) {
   return memoVersion(
     env,
     view,
-    `${w}x${h}:${active}:${placement}:${status}:${video}`,
+    `${w}x${h}:${active}:${placement}:${status}:${video}:${surface}`,
   )
 }
 

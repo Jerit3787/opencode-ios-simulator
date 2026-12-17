@@ -1,9 +1,9 @@
 import { execFile, spawn, type ChildProcess } from "node:child_process"
-import { randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import { existsSync } from "node:fs"
 import { mkdtemp, readFile, rm, unlink } from "node:fs/promises"
-import { createServer, type Server } from "node:http"
-import type { AddressInfo } from "node:net"
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http"
+import type { AddressInfo, Socket } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { promisify } from "node:util"
@@ -29,6 +29,125 @@ const sources = new Map<string, Source>([
 const HLS_IDLE_MS = 20_000
 const HLS_START_TIMEOUT_MS = 8_000
 const HLS_ASSET = /^(init\.mp4|seg\d{5}\.m4s)$/
+const SURFACE_SHORT_SIDE = 360
+const SURFACE_FPS = 30
+const WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+
+export type SurfaceDisplay = {
+  width: number
+  height: number
+  scale: number
+}
+
+export type SurfaceTouchPhase = "down" | "move" | "up"
+
+export type SurfaceControlMessage = {
+  type: "touch"
+  phase: SurfaceTouchPhase
+  x: number
+  y: number
+}
+
+/**
+ * Parses a control frame sent by the pane over the surface WebSocket. Only
+ * normalized single-contact touch events are accepted.
+ */
+export function parseSurfaceControl(text: string): SurfaceControlMessage | undefined {
+  if (!text) return undefined
+  let message: unknown
+  try {
+    message = JSON.parse(text)
+  } catch {
+    return undefined
+  }
+  if (!message || typeof message !== "object") return undefined
+  const value = message as Record<string, unknown>
+  if (value.type !== "touch") return undefined
+  const phase = value.phase
+  if (phase !== "down" && phase !== "move" && phase !== "up") return undefined
+  const x = value.x
+  const y = value.y
+  if (
+    typeof x !== "number" ||
+    typeof y !== "number" ||
+    !Number.isFinite(x) ||
+    !Number.isFinite(y) ||
+    x < 0 ||
+    x > 1 ||
+    y < 0 ||
+    y > 1
+  ) {
+    return undefined
+  }
+  return { type: "touch", phase, x, y }
+}
+
+/**
+ * Target RGBA surface size for the WebSocket frame stream. The stream is sized
+ * for the pane's on-screen points (not the full Retina simulator resolution)
+ * and capped to the helper's encoded resolution to avoid upscaling.
+ */
+export function surfaceDimensions(
+  display: SurfaceDisplay,
+  streamScale: number,
+): { width: number; height: number } {
+  const width = Math.max(1, Math.floor(display.width))
+  const height = Math.max(1, Math.floor(display.height))
+  const scale = Math.min(1, Math.max(0.25, streamScale))
+  const pixelScale = Math.max(1, display.scale) * scale
+  const sourceShort = Math.min(width, height) * pixelScale
+  const short = Math.max(2, Math.min(SURFACE_SHORT_SIDE, Math.round(sourceShort)))
+  if (height >= width) {
+    return {
+      width: short,
+      height: Math.max(2, Math.round((short * height) / width)),
+    }
+  }
+  return {
+    width: Math.max(2, Math.round((short * width) / height)),
+    height: short,
+  }
+}
+
+function surfaceDisplayFromQuery(params: URLSearchParams): SurfaceDisplay | undefined {
+  const width = Number(params.get("dw"))
+  const height = Number(params.get("dh"))
+  const scale = Number(params.get("ds"))
+  if (
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    !Number.isFinite(scale) ||
+    width <= 0 ||
+    height <= 0 ||
+    width > 10_000 ||
+    height > 10_000 ||
+    scale <= 0 ||
+    scale > 10
+  ) {
+    return undefined
+  }
+  return { width, height, scale }
+}
+
+function websocketAccept(key: string): string {
+  return createHash("sha1").update(`${key}${WS_GUID}`).digest("base64")
+}
+
+function websocketHeader(opcode: number, length: number): Buffer {
+  if (length < 126) return Buffer.from([0x80 | opcode, length])
+  if (length < 65_536) {
+    const header = Buffer.allocUnsafe(4)
+    header[0] = 0x80 | opcode
+    header[1] = 126
+    header.writeUInt16BE(length, 2)
+    return header
+  }
+  const header = Buffer.allocUnsafe(10)
+  header[0] = 0x80 | opcode
+  header[1] = 127
+  header.writeBigUInt64BE(BigInt(length), 2)
+  return header
+}
 
 /**
  * Rewrites ffmpeg's relative HLS playlist entries to token-gated loopback URLs
@@ -357,6 +476,369 @@ class LiveHlsStream {
   }
 }
 
+type SurfaceConnectionOptions = {
+  socket: Socket
+  head: Buffer
+  udid: string
+  settings: StreamSettings
+  width: number
+  height: number
+  onControl?: (message: SurfaceControlMessage) => void
+  onDispose: (connection: LiveSurfaceConnection) => void
+}
+
+/**
+ * One WebSocket-connected RGBA frame stream for the pane's GPU surface. The
+ * Swift helper produces H.264, ffmpeg decodes straight to raw RGBA at the
+ * pane's target size, and each changed frame is sent as a binary WebSocket
+ * message. Dropping duplicate and congested frames keeps display latency low
+ * instead of building a backlog.
+ */
+class LiveSurfaceConnection {
+  private readonly socket: Socket
+  private readonly frameSize: number
+  private helper?: ChildProcess
+  private ffmpeg?: ChildProcess
+  private closed = false
+  private notified = false
+  private lastSent?: Buffer
+  private parts: Buffer[] = []
+  private partBytes = 0
+  private incoming: Buffer = Buffer.alloc(0)
+  private destroyTimer?: NodeJS.Timeout
+
+  constructor(private readonly options: SurfaceConnectionOptions) {
+    this.socket = options.socket
+    this.frameSize = options.width * options.height * 4
+  }
+
+  start(): void {
+    this.socket.setNoDelay?.(true)
+    this.socket.on("data", (chunk: Buffer) => this.onSocketData(chunk))
+    this.socket.on("close", () => this.onSocketGone())
+    this.socket.on("end", () => this.onSocketGone())
+    this.socket.on("error", () => this.onSocketGone())
+    if (!this.writeText(
+      JSON.stringify({
+        type: "init",
+        width: this.options.width,
+        height: this.options.height,
+        fps: SURFACE_FPS,
+      }),
+    )) {
+      this.dispose()
+      return
+    }
+    this.spawn()
+    if (this.options.head.length > 0) this.onSocketData(this.options.head)
+  }
+
+  private spawn(): void {
+    const { udid, settings } = this.options
+    try {
+      const helper = spawn(
+        streamHelperPath,
+        [
+          "--udid",
+          udid,
+          "--fps",
+          "60",
+          "--scale",
+          String(settings.scale),
+          "--bitrate",
+          String(settings.bitrate),
+          "--format",
+          "fmp4",
+          "--keyframe",
+          "1",
+        ],
+        {
+          stdio: ["ignore", "pipe", "pipe"],
+          env: nativeEnvironment(),
+        },
+      )
+      const ffmpeg = spawn(
+        ffmpegPath,
+        [
+          "-hide_banner",
+          "-loglevel",
+          "error",
+          "-fflags",
+          "nobuffer",
+          "-flags",
+          "low_delay",
+          "-analyzeduration",
+          "0",
+          "-probesize",
+          "32768",
+          "-threads",
+          "1",
+          "-i",
+          "pipe:0",
+          "-an",
+          "-vf",
+          `fps=${SURFACE_FPS},scale=${this.options.width}:${this.options.height}:flags=fast_bilinear`,
+          "-f",
+          "rawvideo",
+          "-pix_fmt",
+          "rgba",
+          "pipe:1",
+        ],
+        { stdio: ["pipe", "pipe", "pipe"] },
+      )
+      this.helper = helper
+      this.ffmpeg = ffmpeg
+
+      helper.stderr.on("data", () => undefined)
+      ffmpeg.stderr.on("data", () => undefined)
+      helper.stdout.on("error", () => undefined)
+      helper.stdout.pipe(ffmpeg.stdin)
+      ffmpeg.stdin.on("error", () => undefined)
+
+      helper.on("error", () => this.fail())
+      ffmpeg.on("error", () => this.fail())
+      helper.on("exit", () => {
+        if (this.closed) return
+        try {
+          ffmpeg.stdin.end()
+        } catch {
+          // Already closed.
+        }
+        this.fail()
+      })
+      ffmpeg.on("exit", () => {
+        if (!this.closed) this.fail()
+      })
+
+      ffmpeg.stdout.on("data", (chunk: Buffer) => this.onOutput(chunk))
+    } catch {
+      this.fail()
+    }
+  }
+
+  private onOutput(chunk: Buffer): void {
+    if (this.closed || chunk.length === 0) return
+    let offset = 0
+    while (offset < chunk.length && !this.closed) {
+      if (this.partBytes === 0 && chunk.length - offset >= this.frameSize) {
+        const frame = chunk.subarray(offset, offset + this.frameSize)
+        offset += this.frameSize
+        this.emitFrame(frame)
+        continue
+      }
+      const take = Math.min(chunk.length - offset, this.frameSize - this.partBytes)
+      this.parts.push(chunk.subarray(offset, offset + take))
+      this.partBytes += take
+      offset += take
+      if (this.partBytes === this.frameSize) {
+        const frame = Buffer.concat(this.parts, this.frameSize)
+        this.parts = []
+        this.partBytes = 0
+        this.emitFrame(frame)
+      }
+    }
+  }
+
+  private emitFrame(frame: Buffer): void {
+    if (this.closed) return
+    if (this.lastSent && frame.length === this.lastSent.length && frame.equals(this.lastSent)) return
+    // Skip when the TCP write queue already holds more than two frames: the
+    // pane only cares about the newest frame, not catching up through a burst.
+    if (this.socket.writableLength > this.frameSize * 2) return
+    if (!this.writeBinary(frame)) return
+    this.lastSent = frame
+  }
+
+  private writeText(text: string): boolean {
+    return this.writeFrame(0x1, Buffer.from(text, "utf8"))
+  }
+
+  private writeBinary(payload: Buffer): boolean {
+    return this.writeFrame(0x2, payload)
+  }
+
+  private writeFrame(opcode: number, payload: Buffer): boolean {
+    if (this.closed || this.socket.destroyed || !this.socket.writable) return false
+    try {
+      this.socket.cork()
+      const headerOk = this.socket.write(websocketHeader(opcode, payload.length))
+      const bodyOk = this.socket.write(payload)
+      this.socket.uncork()
+      return headerOk && bodyOk
+    } catch {
+      return false
+    }
+  }
+
+  private onSocketData(chunk: Buffer): void {
+    if (this.closed || chunk.length === 0) return
+    this.incoming = this.incoming.length === 0 ? chunk : Buffer.concat([this.incoming, chunk])
+    while (!this.closed && this.incoming.length >= 2) {
+      const first = this.incoming[0]!
+      const second = this.incoming[1]!
+      const opcode = first & 0x0f
+      const masked = (second & 0x80) !== 0
+      let length = second & 0x7f
+      let offset = 2
+      if (length === 126) {
+        if (this.incoming.length < 4) return
+        length = this.incoming.readUInt16BE(2)
+        offset = 4
+      } else if (length === 127) {
+        if (this.incoming.length < 10) return
+        const big = this.incoming.readBigUInt64BE(2)
+        if (big > BigInt(1_048_576)) {
+          this.fail(1009)
+          return
+        }
+        length = Number(big)
+        offset = 10
+      }
+      if (length > 1_048_576) {
+        this.fail(1009)
+        return
+      }
+      const maskBytes = masked ? 4 : 0
+      const end = offset + maskBytes + length
+      if (this.incoming.length < end) return
+      let payload = this.incoming.subarray(offset + maskBytes, end)
+      if (masked) {
+        const mask = this.incoming.subarray(offset, offset + 4)
+        const copy = Buffer.allocUnsafe(length)
+        for (let index = 0; index < length; index += 1) {
+          copy[index] = payload[index]! ^ mask[index & 3]!
+        }
+        payload = copy
+      }
+      this.incoming = this.incoming.subarray(end)
+      if (opcode === 0x8) {
+        this.clientClosed(payload)
+        return
+      }
+      if (opcode === 0x9) {
+        this.writeFrame(0xa, payload)
+      } else if (opcode === 0x1 && payload.length > 0) {
+        const control = parseSurfaceControl(payload.toString("utf8"))
+        if (control) {
+          try {
+            this.options.onControl?.(control)
+          } catch {
+            // A dropped control frame must not tear down the video stream.
+          }
+        }
+      }
+      // Binary frames from the pane are reserved for future control
+      // messages; the video path is server-to-client only.
+    }
+  }
+
+  private clientClosed(payload: Buffer): void {
+    if (this.closed) return
+    this.closed = true
+    if (payload.length <= 125 && !this.socket.destroyed && this.socket.writable) {
+      try {
+        this.socket.write(websocketHeader(0x8, payload.length))
+        this.socket.write(payload)
+        this.socket.end()
+      } catch {
+        // Already gone.
+      }
+    }
+    this.stopChildren()
+    this.notifyDispose()
+    this.scheduleDestroy()
+  }
+
+  private onSocketGone(): void {
+    if (this.closed) {
+      this.notifyDispose()
+      return
+    }
+    this.closed = true
+    this.stopChildren()
+    this.notifyDispose()
+  }
+
+  private fail(code = 1011): void {
+    if (this.closed) return
+    this.closed = true
+    this.stopChildren()
+    try {
+      if (!this.socket.destroyed && this.socket.writable) {
+        const reason = Buffer.from("stream ended")
+        const payload = Buffer.allocUnsafe(2 + reason.length)
+        payload.writeUInt16BE(code, 0)
+        reason.copy(payload, 2)
+        this.socket.write(websocketHeader(0x8, payload.length))
+        this.socket.write(payload)
+        this.socket.end()
+      }
+    } catch {
+      // Already gone.
+    }
+    this.notifyDispose()
+    this.scheduleDestroy()
+  }
+
+  private scheduleDestroy(): void {
+    if (this.destroyTimer) return
+    this.destroyTimer = setTimeout(() => {
+      this.destroyTimer = undefined
+      try {
+        this.socket.destroy()
+      } catch {
+        // Already gone.
+      }
+    }, 200)
+    this.destroyTimer.unref?.()
+  }
+
+  private stopChildren(): void {
+    for (const child of [this.helper, this.ffmpeg]) {
+      if (!child) continue
+      try {
+        child.kill("SIGKILL")
+      } catch {
+        // Already gone.
+      }
+    }
+    this.helper = undefined
+    this.ffmpeg = undefined
+    this.parts = []
+    this.partBytes = 0
+    this.lastSent = undefined
+    if (this.destroyTimer) {
+      clearTimeout(this.destroyTimer)
+      this.destroyTimer = undefined
+    }
+  }
+
+  private notifyDispose(): void {
+    if (this.notified) return
+    this.notified = true
+    try {
+      this.options.onDispose(this)
+    } catch {
+      // The owner may already be disposing.
+    }
+  }
+
+  dispose(): void {
+    if (!this.closed) this.closed = true
+    this.stopChildren()
+    try {
+      this.socket.destroy()
+    } catch {
+      // Already gone.
+    }
+    this.notifyDispose()
+  }
+}
+
+export type SimulatorStreamOptions = {
+  onSurfaceTouch?: (message: SurfaceControlMessage) => void
+}
+
 export class SimulatorStream {
   private readonly server: Server
   private readonly token = randomUUID()
@@ -365,9 +847,13 @@ export class SimulatorStream {
   private children = new Set<ChildProcess>()
   private hlsStreams = new Map<string, LiveHlsStream>()
   private hlsById = new Map<string, LiveHlsStream>()
+  private surfaceConnections = new Set<LiveSurfaceConnection>()
 
-  constructor() {
+  constructor(private readonly options: SimulatorStreamOptions = {}) {
     this.server = createServer((request, response) => this.handle(request, response))
+    this.server.on("upgrade", (request, socket, head) => {
+      this.handleSurfaceUpgrade(request, socket as Socket, head)
+    })
   }
 
   listen(): Promise<void> {
@@ -424,6 +910,23 @@ export class SimulatorStream {
     screen?: ScreenStreamInfo,
   ): string {
     return this.address("/stream.m3u8", udid, epoch, settings, display, screen)
+  }
+
+  /**
+   * WebSocket URL for the low-latency RGBA surface stream. The pane receives
+   * raw frames over loopback and uploads them into an Images GPU surface.
+   */
+  surfaceUrl(
+    udid: string,
+    epoch: number,
+    settings: StreamSettings,
+    display: SurfaceDisplay,
+  ): string {
+    const base = this.address("/stream-ws", udid, epoch, settings)
+    return base.replace(/^http:/, "ws:") +
+      `&dw=${encodeURIComponent(String(display.width))}` +
+      `&dh=${encodeURIComponent(String(display.height))}` +
+      `&ds=${encodeURIComponent(String(display.scale))}`
   }
 
   private address(
@@ -842,6 +1345,68 @@ export class SimulatorStream {
     })
   }
 
+  private handleSurfaceUpgrade(
+    request: IncomingMessage,
+    socket: Socket,
+    head: Buffer,
+  ): void {
+    socket.on("error", () => undefined)
+    const reject = (status: number, message: string) => {
+      try {
+        socket.write(
+          `HTTP/1.1 ${status} ${message}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`,
+        )
+      } catch {
+        // The client already went away.
+      }
+      socket.destroy()
+    }
+    const url = new URL(request.url ?? "/", "http://127.0.0.1")
+    if (url.pathname !== "/stream-ws") return reject(404, "Not Found")
+    if (url.searchParams.get("token") !== this.token) return reject(403, "Forbidden")
+    const udid = url.searchParams.get("udid")
+    if (!udid) return reject(400, "Bad Request")
+    const display = surfaceDisplayFromQuery(url.searchParams)
+    if (!display) return reject(400, "Bad Request")
+    const key = request.headers["sec-websocket-key"]
+    const upgrade = request.headers.upgrade
+    if (typeof key !== "string" || !key || typeof upgrade !== "string" || upgrade.toLowerCase() !== "websocket") {
+      return reject(400, "Bad Request")
+    }
+    const settings = streamSettingsFromQuery(url.searchParams)
+    const { width, height } = surfaceDimensions(display, settings.scale)
+    socket.write(
+      [
+        "HTTP/1.1 101 Switching Protocols",
+        "Upgrade: websocket",
+        "Connection: Upgrade",
+        `Sec-WebSocket-Accept: ${websocketAccept(key)}`,
+        "",
+        "",
+      ].join("\r\n"),
+    )
+    const connection = new LiveSurfaceConnection({
+      socket,
+      head,
+      udid,
+      settings,
+      width,
+      height,
+      onControl: (message) => {
+        try {
+          this.options.onSurfaceTouch?.(message)
+        } catch {
+          // Ignore a malformed control path from one pane.
+        }
+      },
+      onDispose: (disposed) => {
+        this.surfaceConnections.delete(disposed)
+      },
+    })
+    this.surfaceConnections.add(connection)
+    connection.start()
+  }
+
   private async handleHlsPlaylist(
     response: import("node:http").ServerResponse,
     url: URL,
@@ -944,6 +1509,10 @@ export class SimulatorStream {
   }
 
   dispose(): void {
+    for (const connection of Array.from(this.surfaceConnections)) {
+      connection.dispose()
+    }
+    this.surfaceConnections.clear()
     for (const stream of Array.from(this.hlsStreams.values())) stream.dispose()
     this.hlsStreams.clear()
     this.hlsById.clear()

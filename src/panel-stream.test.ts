@@ -11,6 +11,9 @@ const {
   pointerPoint,
   sameStreamDevice,
   screenChrome,
+  scrollTouchDelta,
+  SCROLL_TOUCH_GAIN,
+  SCROLL_WHEEL_LINE_SCALE,
   shouldFallbackAndroidPaint,
   shouldFallbackAndroidVideo,
   shouldSendLiveMove,
@@ -65,6 +68,49 @@ describe("screenChrome", () => {
 
   it("clamps tiny tablet corners instead of collapsing the frame", () => {
     expect(screenChrome(100, true).screenRadius).toBe(6)
+  })
+})
+
+describe("scrollTouchDelta", () => {
+  const event = {
+    inside: true,
+    nx: 0.4,
+    ny: 0.6,
+    width: 300,
+    height: 600,
+    dx: 0,
+    dy: 30,
+    precise: true,
+  }
+
+  it("maps a scroll delta to an opposite touch drag", () => {
+    const delta = scrollTouchDelta(event)
+    expect(delta).toBeDefined()
+    expect(delta!.nx).toBeCloseTo(0.4, 5)
+    expect(delta!.ny).toBeCloseTo(0.6, 5)
+    expect(delta!.dx).toBeCloseTo(0, 5)
+    expect(delta!.dy).toBeCloseTo(-(30 / 600) * SCROLL_TOUCH_GAIN, 5)
+  })
+
+  it("maps horizontal scroll and clamps the pointer point", () => {
+    const delta = scrollTouchDelta({ ...event, nx: 2, ny: -1, dx: 60, dy: 0 })
+    expect(delta!.nx).toBe(1)
+    expect(delta!.ny).toBe(0)
+    expect(delta!.dx).toBeCloseTo(-(60 / 300) * SCROLL_TOUCH_GAIN, 5)
+    expect(delta!.dy).toBe(0)
+  })
+
+  it("boosts coarse wheel lines over pixel-precise trackpad deltas", () => {
+    const trackpad = scrollTouchDelta(event)
+    const wheel = scrollTouchDelta({ ...event, precise: false })
+    expect(wheel!.dy).toBeCloseTo(trackpad!.dy * SCROLL_WHEEL_LINE_SCALE, 5)
+  })
+
+  it("ignores events outside the screen, empty deltas, and bad input", () => {
+    expect(scrollTouchDelta(null)).toBeUndefined()
+    expect(scrollTouchDelta({ ...event, inside: false })).toBeUndefined()
+    expect(scrollTouchDelta({ ...event, dx: 0, dy: 0 })).toBeUndefined()
+    expect(scrollTouchDelta({ ...event, nx: Number.NaN })).toBeUndefined()
   })
 })
 

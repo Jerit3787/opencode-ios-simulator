@@ -92,6 +92,13 @@ export async function ensureHidBinary(): Promise<boolean> {
   }
 }
 
+export function hidConnectionLost(error: unknown): boolean {
+  const text = error instanceof Error ? error.message : String(error)
+  return /connectionClosed|connection reset by peer|connection invalidated|The HID helper (?:exited|is closed|detached)/i.test(
+    text,
+  )
+}
+
 export class HidHelper {
   private child: ChildProcessWithoutNullStreams
   private pending = new Map<number, Pending>()

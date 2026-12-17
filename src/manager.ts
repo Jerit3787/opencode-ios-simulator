@@ -49,7 +49,7 @@ import {
   simulatorDisplayFor,
   type DuoDisplay,
 } from "./duo"
-import { HidHelper, ensureHidBinary } from "./hid"
+import { HidHelper, ensureHidBinary, hidConnectionLost } from "./hid"
 import { writePreviewsPage } from "./previews"
 import { findCrashReport, formatCrashReport, type CrashReportMatch } from "./crashes"
 import { androidKey, iosKey, type NamedKey } from "./keys"
@@ -268,6 +268,7 @@ export class SimulatorManager {
   private actor?: Actor
   private action?: string
   private error?: string
+  private inputError?: string
   private emitters = new Set<Emit>()
   private queue: Promise<unknown> = Promise.resolve()
   private disposed = false
@@ -806,6 +807,39 @@ export class SimulatorManager {
     return helper
   }
 
+  private discardHid(helper: HidHelper): void {
+    if (this.hid === helper) this.hid = undefined
+    helper.dispose()
+    this.notify()
+  }
+
+  private async withOptionalHid<T>(
+    run: (helper: HidHelper) => Promise<T>,
+  ): Promise<{ value: T } | undefined> {
+    let helper = await this.ensureHid()
+    if (!helper) return undefined
+    try {
+      return { value: await run(helper) }
+    } catch (error) {
+      if (!hidConnectionLost(error)) throw error
+      // The helper process outlives simulator shutdowns and reboots, but its
+      // HID connection does not. Replace it and retry the operation once.
+      this.discardHid(helper)
+      helper = await this.ensureHid()
+      if (!helper) return undefined
+      return { value: await run(helper) }
+    }
+  }
+
+  private async withRequiredHid<T>(
+    run: (helper: HidHelper) => Promise<T>,
+    missing: string,
+  ): Promise<T> {
+    const result = await this.withOptionalHid(run)
+    if (!result) throw new Error(missing)
+    return result.value
+  }
+
   private async withServe<T>(run: (serve: AxeServe) => Promise<T>): Promise<T> {
     const first = await this.getServe()
     try {
@@ -1290,11 +1324,7 @@ export class SimulatorManager {
 
   async keyCombo(modifiers: number[], keycode: number): Promise<void> {
     if (!this.attached) throw new Error("Attach a simulator first.")
-    const helper = await this.ensureHid()
-    if (helper) {
-      await helper.keyCombo(modifiers, keycode)
-      return
-    }
+    if (await this.withOptionalHid((helper) => helper.keyCombo(modifiers, keycode))) return
     await this.withServe((serve) => serve.keyCombo(modifiers, keycode))
   }
 
@@ -1339,9 +1369,10 @@ export class SimulatorManager {
 
   async setHardwareKeyboard(enabled: boolean): Promise<void> {
     if (!this.attached) throw new Error("Attach a simulator first.")
-    const helper = await this.ensureHid()
-    if (!helper) throw new Error("The software keyboard needs the native simulator helper.")
-    await helper.keyboard(enabled)
+    await this.withRequiredHid(
+      (helper) => helper.keyboard(enabled),
+      "The software keyboard needs the native simulator helper.",
+    )
     this.softwareKeyboardVisible = !enabled
   }
 
@@ -1421,9 +1452,10 @@ export class SimulatorManager {
       await duoPath(this.attached.device.udid, points)
       return
     }
-    const helper = await this.ensureHid()
-    if (!helper) throw new Error("Touch paths need the native simulator helper.")
-    await helper.touchPath(points)
+    await this.withRequiredHid(
+      (helper) => helper.touchPath(points),
+      "Touch paths need the native simulator helper.",
+    )
   }
 
   async touch2Path(
@@ -1441,9 +1473,10 @@ export class SimulatorManager {
       return
     }
     if (!this.attached) throw new Error("Attach a simulator first.")
-    const helper = await this.ensureHid()
-    if (!helper) throw new Error("Two-finger touch paths need the native simulator helper.")
-    await helper.touch2Path(points)
+    await this.withRequiredHid(
+      (helper) => helper.touch2Path(points),
+      "Two-finger touch paths need the native simulator helper.",
+    )
   }
 
   async airplaneMode(enabled: boolean): Promise<void> {
@@ -1487,11 +1520,13 @@ export class SimulatorManager {
         litScreen: value.litScreen,
       }
     }
-    const helper = await this.ensureHid()
-    if (!helper) throw new Error("Posture needs the native simulator helper.")
-    const value = await helper.posture().catch((error) => {
-      throw postureError(error)
-    })
+    const value = await this.withRequiredHid(
+      (helper) =>
+        helper.posture().catch((error) => {
+          throw postureError(error)
+        }),
+      "Posture needs the native simulator helper.",
+    )
     const state =
       value.degrees <= 5
         ? "closed"
@@ -1566,11 +1601,13 @@ export class SimulatorManager {
         litScreen: value.litScreen,
       }
     }
-    const helper = await this.ensureHid()
-    if (!helper) throw new Error("Posture needs the native simulator helper.")
-    const value = await helper.setPosture(degrees).catch((error) => {
-      throw postureError(error)
-    })
+    const value = await this.withRequiredHid(
+      (helper) =>
+        helper.setPosture(degrees).catch((error) => {
+          throw postureError(error)
+        }),
+      "Posture needs the native simulator helper.",
+    )
     const actual =
       value.degrees <= 5
         ? "closed"
@@ -1748,6 +1785,17 @@ export class SimulatorManager {
     return helper
   }
 
+  private async withLiveHid<T>(run: (helper: HidHelper) => Promise<T>): Promise<T> {
+    const helper = await this.liveHid()
+    try {
+      return await run(helper)
+    } catch (error) {
+      if (!hidConnectionLost(error)) throw error
+      this.discardHid(helper)
+      return await run(await this.liveHid())
+    }
+  }
+
   private touchStreamFor(): TouchStream {
     if (!this.attached) throw new Error("Attach a simulator first.")
     const udid = this.attached.device.udid
@@ -1756,7 +1804,19 @@ export class SimulatorManager {
     this.touchStream = new TouchStream(
       (phase, x, y, current) => this.dispatchTouch(phase, x, y, current),
       (error) => {
-        this.error = message(error)
+        const next = message(error)
+        this.inputError = next
+        if (this.error !== next) {
+          this.error = next
+          this.notify()
+        }
+      },
+      () => {
+        if (this.inputError === undefined) return
+        const cleared = this.error === this.inputError
+        this.inputError = undefined
+        if (!cleared) return
+        this.error = undefined
         this.notify()
       },
     )
@@ -1773,18 +1833,19 @@ export class SimulatorManager {
     // The stream survives long enough to lift a held contact. Never let that
     // lift (or a queued move) leak onto a different simulator after attach.
     if (!this.attached || this.touchUdid !== this.attached.device.udid) return
-    const helper = await this.liveHid()
     if (phase === "down") {
-      await helper.touchDown(x, y)
+      await this.withLiveHid((helper) => helper.touchDown(x, y))
       return
     }
     if (phase === "move") {
-      await helper.touchMove(x, y)
+      await this.withLiveHid((helper) => helper.touchMove(x, y))
       return
     }
-    await helper.touchUp(x, y)
-    if (!current()) return
-    await helper.touchUp(x, y)
+    await this.withLiveHid(async (helper) => {
+      await helper.touchUp(x, y)
+      if (!current()) return
+      await helper.touchUp(x, y)
+    })
   }
 
   async touchDown(
@@ -1954,8 +2015,10 @@ export class SimulatorManager {
         : { x: clamp(x, 0, display.width), y: clamp(y, 0, display.height) }
     const start = point(startX, startY)
     const end = point(endX, endY)
-    const helper = await this.ensureHid()
-    if (helper) return helper.swipe(start.x, start.y, end.x, end.y, duration)
+    const result = await this.withOptionalHid((helper) =>
+      helper.swipe(start.x, start.y, end.x, end.y, duration),
+    )
+    if (result) return result.value
     return this.withServe((serve) => serve.swipe(start.x, start.y, end.x, end.y, duration))
   }
 
@@ -2012,15 +2075,14 @@ export class SimulatorManager {
       throw new Error(`iOS Simulators don't support the ${button} button.`)
     }
     if (button === "volume-up" || button === "volume-down") {
-      const helper = await this.ensureHid()
-      if (!helper) {
-        throw new Error("Volume needs the native HID helper.")
-      }
-      await helper.volume(button === "volume-up" ? "up" : "down")
+      await this.withRequiredHid(
+        (helper) => helper.volume(button === "volume-up" ? "up" : "down"),
+        "Volume needs the native HID helper.",
+      )
       return undefined
     }
-    const helper = await this.ensureHid()
-    if (helper) return helper.button(button)
+    const result = await this.withOptionalHid((helper) => helper.button(button))
+    if (result) return result.value
     return this.withServe((serve) => serve.button(button))
   }
 
@@ -2029,8 +2091,8 @@ export class SimulatorManager {
       await this.android!.key(keycode)
       return undefined
     }
-    const helper = await this.ensureHid()
-    if (helper) return helper.key(keycode)
+    const result = await this.withOptionalHid((helper) => helper.key(keycode))
+    if (result) return result.value
     return this.withServe((serve) => serve.key(keycode))
   }
 
@@ -2045,10 +2107,10 @@ export class SimulatorManager {
     const current =
       this.iosTurns.get(udid) ?? turnsForDisplay(this.attached.display)
     const turns = nextTurns(current, direction)
-    const helper = await this.ensureHid()
-    if (helper) {
-      await helper.orientation(orientationNameForTurns(turns))
-    } else {
+    const rotated = await this.withOptionalHid((helper) =>
+      helper.orientation(orientationNameForTurns(turns)),
+    )
+    if (!rotated) {
       await this.withServe((serve) => serve.rotate(direction))
     }
     this.iosTurns.set(udid, turns)

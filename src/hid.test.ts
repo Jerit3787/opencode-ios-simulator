@@ -1,6 +1,7 @@
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import {
+  hidConnectionLost,
   hidHelperArgs,
   hidHelperPath,
   streamBinaryArgs,
@@ -38,5 +39,13 @@ describe("HID helper selection", () => {
     expect(streamBinaryPath({}).endsWith(join("bin", "ios-sim-stream"))).toBe(true)
     expect(streamBinaryArgs({ IOS_SIM_STREAM_ARGS: " stream " })).toEqual(["stream"])
     expect(streamBinaryArgs({})).toEqual([])
+  })
+
+  it("finds stale or closed HID connections that need a fresh helper", () => {
+    expect(hidConnectionLost(new Error("connectionClosed"))).toBe(true)
+    expect(hidConnectionLost(new Error("The HID helper exited with 1"))).toBe(true)
+    expect(hidConnectionLost(new Error("The HID helper detached."))).toBe(true)
+    expect(hidConnectionLost(new Error("unknown op foo"))).toBe(false)
+    expect(hidConnectionLost("no active touch")).toBe(false)
   })
 })

@@ -90,6 +90,14 @@
   The Android client and the Rust sidecar pin the new version. Live-verified
   on `planner_phone_17`: 49 H.264 frames at 242×540, clean EOF cleanup, and no
   orphaned adb forward.
+- Fixed the Psychoscript GUI watchdog timeout: large PNG screenshots now load
+  through host `Images.Load` off the UI thread (with `Images.FromEncoded` only
+  as a fallback), and live touch RPCs are serialized so the HID helper never
+  receives a move before its down.
+- Live touch now survives simulator shutdowns and reboots. Stale HID helper
+  connections (`connectionClosed`) are discarded and the operation is retried
+  once with a fresh helper; a failed contact deactivates instead of cascading
+  “no active touch” errors, and a successful frame clears stale GUI errors.
 
 ## 0.1.0 (2026-12-02)
 

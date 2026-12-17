@@ -31,6 +31,7 @@ export class TouchStream {
   constructor(
     private readonly dispatch: TouchDispatch,
     private readonly onError: (error: unknown) => void = () => undefined,
+    private readonly onSuccess: () => void = () => undefined,
   ) {}
 
   get active(): boolean {
@@ -58,7 +59,9 @@ export class TouchStream {
       }
       try {
         await this.dispatch(phase, point.x, point.y, () => generation === this.generation)
+        this.onSuccess()
       } catch (error) {
+        if (phase !== "up") this.open = false
         this.onError(error)
       }
     })
@@ -89,7 +92,9 @@ export class TouchStream {
     this.last = { x: move.x, y: move.y }
     try {
       await this.dispatch("move", move.x, move.y, () => move.generation === this.generation)
+      this.onSuccess()
     } catch (error) {
+      this.open = false
       this.onError(error)
     }
   }

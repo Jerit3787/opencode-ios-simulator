@@ -4,17 +4,22 @@
 const { base64ToBytes } = require("./base64")
 
 /**
- * Decodes a base64 PNG into a host ImageId, or null when decoding fails.
+ * Loads or decodes a base64 PNG into a host ImageId, or null when it fails.
+ * `Images.Load` takes a data URL and decodes off the UI thread, which keeps
+ * large simulator screenshots from blocking the GUI script watchdog.
  * @param {any} Images
  * @param {unknown} png
  */
 function decodePngImage(Images, png) {
   if (typeof png !== "string" || png.length === 0) return null
   try {
+    if (typeof Images.Load === "function") {
+      const src = png.startsWith("data:") ? png : `data:image/png;base64,${png}`
+      return Images.Load(src) || null
+    }
     const bytes = base64ToBytes(png)
     if (bytes.length === 0) return null
-    const image = Images.FromEncoded(bytes)
-    return image || null
+    return Images.FromEncoded(bytes) || null
   } catch {
     return null
   }

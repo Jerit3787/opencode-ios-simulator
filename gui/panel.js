@@ -293,6 +293,12 @@ async function loadFrame(env, entry) {
       entry.frameError = undefined
       changed = true
     }
+    if (entry.error) {
+      // A live frame means the device and RPC path recovered; clear stale
+      // failures (for example a screenshot timeout while the simulator booted).
+      entry.error = undefined
+      changed = true
+    }
     if (changed) env.redraw()
   } catch (cause) {
     if (entry.closed || env.disposed) return
@@ -872,11 +878,22 @@ function togglePicker(env, entry) {
 function sendLiveTouch(env, entry, phase, point) {
   const method =
     phase === "down" ? "touchDown" : phase === "move" ? "touchMove" : "touchUp"
-  void rpcFor(env, entry)(method, {
-    x: point.x,
-    y: point.y,
-    unit: "percent",
-  }).catch((cause) => {
+  const rpc = rpcFor(env, entry)
+  const send = () =>
+    rpc(method, {
+      x: point.x,
+      y: point.y,
+      unit: "percent",
+    })
+  // A live touch can produce down, moves, and up within a few milliseconds.
+  // Keep the RPCs ordered so the server's HID helper never receives a move
+  // before its down (which it rejects with "no active touch").
+  const run = entry.touchQueue ? entry.touchQueue.then(send, send) : send()
+  entry.touchQueue = run.then(
+    () => undefined,
+    () => undefined,
+  )
+  void run.catch((cause) => {
     if (!entry.closed && !env.disposed) {
       setEntryError(env, entry, errorText(cause))
     }

@@ -47,6 +47,37 @@ describe("gui/stream image helpers", () => {
     ).toBeNull()
   })
 
+  it("loads base64 PNGs through Images.Load off the UI thread when available", () => {
+    const loads: string[] = []
+    const Images = {
+      Load(src: string) {
+        loads.push(src)
+        return { id: 7 }
+      },
+      FromEncoded() {
+        throw new Error("synchronous decode should not be used")
+      },
+    }
+    expect(stream.decodePngImage(Images, "iVBORw0KGgo=")).toEqual({ id: 7 })
+    expect(stream.decodePngImage(Images, "data:image/png;base64,AAAA")).toEqual({
+      id: 7,
+    })
+    expect(loads).toEqual([
+      "data:image/png;base64,iVBORw0KGgo=",
+      "data:image/png;base64,AAAA",
+    ])
+    expect(
+      stream.decodePngImage(
+        {
+          Load() {
+            throw new Error("bad image")
+          },
+        },
+        "AAAA",
+      ),
+    ).toBeNull()
+  })
+
   it("releases the previous handle when replacing or clearing", () => {
     const Images = fakeImages()
     const first = stream.decodePngImage(Images, "AAAA")

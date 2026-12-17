@@ -1,6 +1,6 @@
 {
   "name": "opencode-ios-simulator",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "description": "Claude-style iOS Simulator pane for OpenCode Desktop, shared by you and the agent.",
   "author": "Danish Hakim",

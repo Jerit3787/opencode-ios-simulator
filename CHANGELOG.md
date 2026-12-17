@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-18)
 
 - Restored low display latency for the iOS pane with a raw RGBA surface
   stream. `state()` now exposes `streamSurfaceUrl`; the token-gated loopback

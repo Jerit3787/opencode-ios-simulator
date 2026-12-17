@@ -1,6 +1,7 @@
 import Foundation
 import CoreGraphics
 import FBSimulatorControl
+import FBControlCore
 import CoreSimulator
 import Darwin
 import XPC
@@ -146,6 +147,18 @@ struct HIDHelper {
                     switch op {
                     case "ping":
                         break
+
+                    case "screenshot":
+                        let format: FBScreenshotFormat =
+                            (object["format"] as? String) == "png" ? .png : .jpeg
+                        let data = try await simulator.takeScreenshot(format: format)
+                        emit([
+                            "id": id,
+                            "ok": true,
+                            "image": data.base64EncodedString(),
+                            "bytes": data.count,
+                        ])
+                        continue
 
                     case "tap":
                         guard let x = number(object["x"]), let y = number(object["y"]) else {

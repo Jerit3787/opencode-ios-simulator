@@ -240,6 +240,18 @@ export class HidHelper {
     return this.request("ping", {}, 5_000)
   }
 
+  async screenshotJpeg(): Promise<string> {
+    const value = await this.requestValue<{ image?: unknown }>(
+      "screenshot",
+      { format: "jpeg" },
+      5_000,
+    )
+    if (!value || typeof value.image !== "string" || value.image.length === 0) {
+      throw new Error("The HID helper returned no screenshot.")
+    }
+    return value.image
+  }
+
   tap(x: number, y: number, hold?: number): Promise<void> {
     return this.request("tap", {
       x,

@@ -14,8 +14,11 @@ const FALLBACK_DISPLAY = Object.freeze({
 
 const SETTINGS_SESSION = "settings"
 const PREVIEW_POLL_SECONDS = 0.8
-const STATE_POLL_TICKS = 6
-const FRAME_POLL_SECONDS = 0.16
+const STATE_POLL_TICKS = 8
+const FRAME_POLL_SECONDS = 0.12
+const FRAME_SLOW_POLL_SECONDS = 0.6
+const FRAME_FAST_WINDOW_MS = 1500
+const FRAME_MAX_BACKOFF_MS = 4000
 
 /** @param {string} sessionId */
 function createPanelState(sessionId) {
@@ -39,8 +42,13 @@ function createPanelState(sessionId) {
     frameImage: undefined,
     frameWidth: undefined,
     frameHeight: undefined,
+    frameToken: undefined,
     frameDevice: undefined,
     frameError: undefined,
+    frameBackoffMs: 0,
+    frameRetryAt: 0,
+    frameActiveUntil: 0,
+    frameFetchedAt: 0,
     error: undefined,
     zoom: 1,
     drag: undefined,
@@ -88,6 +96,7 @@ function createPreviewState() {
     mode: /** @type {"mini" | "popout"} */ ("mini"),
     png: undefined,
     image: undefined,
+    frameToken: undefined,
     width: undefined,
     height: undefined,
     deviceName: "Simulator",
@@ -318,7 +327,10 @@ function memoVersion(env, view, extra) {
 
 module.exports = {
   FALLBACK_DISPLAY,
+  FRAME_FAST_WINDOW_MS,
+  FRAME_MAX_BACKOFF_MS,
   FRAME_POLL_SECONDS,
+  FRAME_SLOW_POLL_SECONDS,
   PREVIEW_POLL_SECONDS,
   SETTINGS_SESSION,
   STATE_POLL_TICKS,

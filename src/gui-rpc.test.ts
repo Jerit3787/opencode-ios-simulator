@@ -47,6 +47,13 @@ describe("gui/rpc response handling", () => {
       }),
     ).toBe("nested")
     expect(
+      rpcErrorMessage({
+        ok: false,
+        json: { data: { error: { message: "Simulator is not booted." } } },
+        text: "",
+      }),
+    ).toBe("Simulator is not booted.")
+    expect(
       rpcErrorMessage({ ok: false, text: "raw body", error: "transport" }),
     ).toBe("raw body")
     expect(rpcErrorMessage({ ok: false, text: "", error: "transport" })).toBe(

@@ -119,6 +119,8 @@ export const FrameSchema = Schema.Struct({
   width: Schema.Number,
   height: Schema.Number,
   scale: Schema.Number,
+  unchanged: Schema.optional(Schema.Boolean),
+  token: Schema.optional(Schema.String),
 })
 
 export const DescribeSchema = Schema.Struct({
@@ -321,6 +323,12 @@ export const SimulatorRpc = Rpc.define({
     },
     screenshot: {
       input: Schema.toStandardSchemaV1(Empty),
+      output: Schema.toStandardSchemaV1(FrameSchema),
+    },
+    frame: {
+      input: Schema.toStandardSchemaV1(
+        sessionInput({ previous: Schema.optional(Schema.String) }),
+      ),
       output: Schema.toStandardSchemaV1(FrameSchema),
     },
     saveScreenshot: {

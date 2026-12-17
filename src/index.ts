@@ -10,7 +10,7 @@ import { SimulatorSessionRegistry } from "./session-registry"
 import { simulatorTool } from "./tool"
 
 const SHARED = Symbol.for("opencode-ios-simulator.shared")
-const SHARED_VERSION = 37
+const SHARED_VERSION = 39
 const SETTINGS_KEY = "stream.settings"
 
 type Shared = {
@@ -150,6 +150,8 @@ export default Plugin.define({
         return manager.state()
       },
       screenshot: async (input) => (await sessionManager(input)).captureFrame(),
+      frame: async (input) =>
+        (await sessionManager(input)).captureFramePreview(input.previous),
       saveScreenshot: async (input) => {
         const manager = await sessionManager(input)
         return manager.human("screenshot", () =>

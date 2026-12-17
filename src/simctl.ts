@@ -786,6 +786,30 @@ export async function screenshotToFile(
   )
 }
 
+/**
+ * Fast JPEG capture for the screenshot-polled live pane. A full-resolution
+ * PNG encode/decode takes seconds on busy simulator screens; JPEG keeps the
+ * preview responsive without changing the PNG used by tools and the editor.
+ */
+export async function jpegScreenshotToFile(
+  udid: string,
+  path: string,
+  display?: string,
+): Promise<void> {
+  await simctl(
+    [
+      "io",
+      udid,
+      "screenshot",
+      ...(display ? [`--display=${display}`] : []),
+      "--type=jpeg",
+      "--mask=black",
+      path,
+    ],
+    { timeoutMs: 5_000 },
+  )
+}
+
 export type SimulatorAppearance = "light" | "dark" | "unknown"
 export type StatusBarMode = "live" | "9:41" | "9:41-full" | "custom"
 

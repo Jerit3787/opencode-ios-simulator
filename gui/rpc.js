@@ -23,6 +23,23 @@ function extractRpcOutput(json) {
 }
 
 /**
+ * Finds a readable error string in nested RPC failure payloads.
+ * @param {any} value
+ * @param {number} depth
+ * @returns {string | undefined}
+ */
+function nestedRpcMessage(value, depth) {
+  if (depth > 4 || value === null || typeof value !== "object") return undefined
+  for (const key of ["message", "error", "data", "cause"]) {
+    const candidate = value[key]
+    if (typeof candidate === "string" && candidate.trim() !== "") return candidate
+    const nested = nestedRpcMessage(candidate, depth + 1)
+    if (nested) return nested
+  }
+  return undefined
+}
+
+/**
  * @param {any} res
  * @returns {string}
  */
@@ -33,6 +50,7 @@ function rpcErrorMessage(res) {
     candidates.push(json.message)
     if (json.error && typeof json.error === "object") candidates.push(json.error.message)
     if (typeof json.error === "string") candidates.push(json.error)
+    candidates.push(nestedRpcMessage(json, 0))
   }
   if (res && typeof res === "object") {
     candidates.push(res.text)

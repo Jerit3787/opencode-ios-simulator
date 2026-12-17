@@ -3,18 +3,28 @@
 
 const { base64ToBytes } = require("./base64")
 
+// The pane displays the simulator at roughly 520px wide on a 2x window, so
+// capping decoded frames at 1200px keeps them crisp while avoiding full 3x
+// simulator-resolution textures (1206x2622) on every frame.
+const FRAME_MAX_SIZE = 1200
+
 /**
- * Loads or decodes a base64 PNG into a host ImageId, or null when it fails.
- * `Images.Load` takes a data URL and decodes off the UI thread, which keeps
- * large simulator screenshots from blocking the GUI script watchdog.
+ * Loads or decodes a base64 image (or data URL) into a host ImageId, or null
+ * when it fails. `Images.Load` takes a data URL and decodes off the UI thread,
+ * optionally downscaling via `{ maxSize }`, which keeps large simulator
+ * screenshots from blocking the GUI script watchdog.
  * @param {any} Images
  * @param {unknown} png
+ * @param {number} [maxSize]
  */
-function decodePngImage(Images, png) {
+function decodePngImage(Images, png, maxSize) {
   if (typeof png !== "string" || png.length === 0) return null
   try {
     if (typeof Images.Load === "function") {
       const src = png.startsWith("data:") ? png : `data:image/png;base64,${png}`
+      if (typeof maxSize === "number" && maxSize > 0) {
+        return Images.Load(src, { maxSize }) || null
+      }
       return Images.Load(src) || null
     }
     const bytes = base64ToBytes(png)
@@ -77,6 +87,7 @@ function shouldRefreshState(entry) {
 }
 
 module.exports = {
+  FRAME_MAX_SIZE,
   decodePngImage,
   imageStatus,
   releaseImage,

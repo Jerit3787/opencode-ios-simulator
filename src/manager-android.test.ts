@@ -170,6 +170,30 @@ describe("SimulatorManager Android facade", () => {
     }
   })
 
+  it("previews frames with a reusable token and data URL", async () => {
+    const fake = fakeAndroid()
+    const manager = new SimulatorManager({ android: fake.backend })
+    await manager.init()
+    try {
+      await manager.attach({ kind: "android", id: "planner_phone" })
+      const first = await manager.captureFramePreview()
+      expect(first.unchanged).toBeUndefined()
+      expect(first.token).toBeTruthy()
+      expect(first.png).toBe(
+        `data:image/png;base64,${Buffer.from("png").toString("base64")}`,
+      )
+      const second = await manager.captureFramePreview(first.token)
+      expect(second.unchanged).toBe(true)
+      expect(second.png).toBe("")
+      expect(second.token).toBe(first.token)
+      const reopened = await manager.captureFramePreview()
+      expect(reopened.unchanged).toBeUndefined()
+      expect(reopened.png).toBe(first.png)
+    } finally {
+      manager.dispose()
+    }
+  })
+
   it("detaches Android without calling an iOS shutdown", async () => {
     const fake = fakeAndroid()
     const manager = new SimulatorManager({ android: fake.backend })

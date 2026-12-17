@@ -94,6 +94,11 @@
   through host `Images.Load` off the UI thread (with `Images.FromEncoded` only
   as a fallback), and live touch RPCs are serialized so the HID helper never
   receives a move before its down.
+- Fixed live pane lag: frame polling now uses the persistent HID helper's
+  `FBSimulatorControl` JPEG snapshot (~25 ms) with a `simctl` JPEG fallback,
+  downscales through `Images.Load({ maxSize: 1200 })`, deduplicates unchanged
+  frames with a token, and backs off on errors instead of hammering a shut-down
+  simulator with full-resolution PNG captures.
 - Live touch now survives simulator shutdowns and reboots. Stale HID helper
   connections (`connectionClosed`) are discarded and the operation is retried
   once with a fresh helper; a failed contact deactivates instead of cascading

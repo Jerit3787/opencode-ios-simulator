@@ -4,7 +4,7 @@
 const ui = require("@opencode/ui")
 const { errorText } = require("./errors")
 const { createPreviewState, PREVIEW_POLL_SECONDS } = require("./state")
-const { decodePngImage, imageStatus, replaceImage } = require("./stream")
+const { FRAME_MAX_SIZE, decodePngImage, imageStatus, replaceImage } = require("./stream")
 
 const MUTED_TEXT = Object.freeze({
   size: 12,
@@ -54,6 +54,7 @@ function create(env) {
         changed = true
       }
       if (!current || !current.attached) {
+        state.frameToken = undefined
         if (state.png) {
           releaseImage()
           state.png = undefined
@@ -72,16 +73,35 @@ function create(env) {
         if (changed) env.redraw()
         return
       }
-      const shot = await rpc("screenshot", {})
+      const shot = await rpc("frame", { previous: state.frameToken })
       if (!isCurrent(generation)) return
-      if (!shot || typeof shot.png !== "string") {
+      if (!shot || typeof shot !== "object") {
+        state.loading = false
+        if (!state.png) state.error = "The screenshot was empty."
+        env.redraw()
+        return
+      }
+      if (typeof shot.token === "string" && shot.unchanged && state.png) {
+        state.frameToken = shot.token
+      }
+      if (shot.unchanged) {
+        if (!state.png) state.frameToken = undefined
+        if (state.loading || state.error) {
+          state.loading = false
+          state.error = undefined
+          changed = true
+        }
+        if (changed) env.redraw()
+        return
+      }
+      if (typeof shot.png !== "string" || shot.png.length === 0) {
         state.loading = false
         if (!state.png) state.error = "The screenshot was empty."
         env.redraw()
         return
       }
       if (shot.png !== state.png) {
-        const image = decodePngImage(env.Images, shot.png)
+        const image = decodePngImage(env.Images, shot.png, FRAME_MAX_SIZE)
         if (!image) {
           state.error = "Couldn’t decode the screenshot."
           state.loading = false
@@ -94,6 +114,7 @@ function create(env) {
         state.png = shot.png
         state.width = shot.width
         state.height = shot.height
+        if (typeof shot.token === "string") state.frameToken = shot.token
         changed = true
       }
       if (state.loading || state.error) {

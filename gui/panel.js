@@ -9,7 +9,10 @@ const panelStream = require("./panel-stream")
 const stateHelpers = require("./state")
 
 const {
+  FRAME_FAST_WINDOW_MS,
+  FRAME_MAX_BACKOFF_MS,
   FRAME_POLL_SECONDS,
+  FRAME_SLOW_POLL_SECONDS,
   STATE_POLL_TICKS,
   createPanelState,
   displayFor,
@@ -148,12 +151,23 @@ function clearFrame(env, entry) {
   entry.framePng = undefined
   entry.frameWidth = undefined
   entry.frameHeight = undefined
+  entry.frameToken = undefined
   entry.frameError = undefined
   entry.frameDevice = undefined
+  entry.frameBackoffMs = 0
+  entry.frameRetryAt = 0
+  entry.frameActiveUntil = 0
+  entry.frameFetchedAt = 0
+}
+
+function markFrameActive(entry) {
+  if (!entry) return
+  entry.frameActiveUntil = Date.now() + FRAME_FAST_WINDOW_MS
 }
 
 function scheduleFrame(env, entry, delayMs) {
   if (!entry || entry.closed || env.disposed) return
+  markFrameActive(entry)
   if (entry.frameTimer) cancelHandle(entry.frameTimer)
   const delay = typeof delayMs === "number" && delayMs >= 0 ? delayMs : 40
   entry.frameTimer = task.delay(delay / 1000, () => {
@@ -267,14 +281,38 @@ async function loadFrame(env, entry) {
   if (!state || !state.attached || state.busy) return
   entry.fetchingFrame = true
   try {
-    const shot = await rpcFor(env, entry)("screenshot", {})
+    const shot = await rpcFor(env, entry)("frame", {
+      previous: entry.frameImage ? entry.frameToken : undefined,
+    })
     if (entry.closed || env.disposed) return
-    if (!shot || typeof shot.png !== "string" || shot.png.length === 0) return
+    if (!shot || typeof shot !== "object") return
+    entry.frameFetchedAt = Date.now()
+    entry.frameBackoffMs = 0
+    entry.frameRetryAt = 0
     let changed = false
+    if (shot.unchanged) {
+      if (typeof shot.token === "string") entry.frameToken = shot.token
+      if (entry.frameError) {
+        entry.frameError = undefined
+        changed = true
+      }
+      if (entry.error) {
+        entry.error = undefined
+        changed = true
+      }
+      if (changed) env.redraw()
+      return
+    }
+    if (typeof shot.png !== "string" || shot.png.length === 0) return
     if (shot.png !== entry.framePng) {
-      const image = stream.decodePngImage(env.Images, shot.png)
+      const image = stream.decodePngImage(
+        env.Images,
+        shot.png,
+        stream.FRAME_MAX_SIZE,
+      )
       if (!image) {
         const message = "Couldn’t decode the screenshot."
+        entry.frameRetryAt = Date.now() + 1000
         if (entry.frameError !== message) {
           entry.frameError = message
           env.redraw()
@@ -287,8 +325,10 @@ async function loadFrame(env, entry) {
       entry.framePng = shot.png
       entry.frameWidth = shot.width
       entry.frameHeight = shot.height
+      entry.frameActiveUntil = Date.now() + FRAME_FAST_WINDOW_MS
       changed = true
     }
+    if (typeof shot.token === "string") entry.frameToken = shot.token
     if (entry.frameError) {
       entry.frameError = undefined
       changed = true
@@ -303,6 +343,12 @@ async function loadFrame(env, entry) {
   } catch (cause) {
     if (entry.closed || env.disposed) return
     const message = errorText(cause)
+    entry.frameFetchedAt = Date.now()
+    entry.frameBackoffMs =
+      entry.frameBackoffMs > 0
+        ? Math.min(FRAME_MAX_BACKOFF_MS, entry.frameBackoffMs * 2)
+        : 500
+    entry.frameRetryAt = Date.now() + entry.frameBackoffMs
     if (entry.frameError !== message) {
       entry.frameError = message
       env.redraw()
@@ -330,7 +376,18 @@ function startPanel(env, entry) {
       tick += 1
       if (!entry.active) continue
       if (tick % STATE_POLL_TICKS === 0) void refreshState(env, entry)
-      if (stream.shouldFetchFrame(entry)) void loadFrame(env, entry)
+      const now = Date.now()
+      const interval =
+        (now < (entry.frameActiveUntil || 0)
+          ? FRAME_POLL_SECONDS
+          : FRAME_SLOW_POLL_SECONDS) * 1000
+      if (
+        stream.shouldFetchFrame(entry) &&
+        now >= (entry.frameRetryAt || 0) &&
+        now - (entry.frameFetchedAt || 0) >= interval
+      ) {
+        void loadFrame(env, entry)
+      }
     }
   })
 }
@@ -907,6 +964,7 @@ function onSurfaceDown(env, entry, event) {
   }
   const point = pointerPoint(event)
   if (!point) return
+  markFrameActive(entry)
   const live = !!(entry.state && entry.state.liveTouch === true)
   entry.drag = {
     startX: point.x,
@@ -927,6 +985,7 @@ function onSurfaceMove(env, entry, event) {
   if (!currentAttached(entry) || isBusyEntry(entry)) return
   const point = pointerPoint(event)
   if (!point) return
+  markFrameActive(entry)
   drag.x = point.x
   drag.y = point.y
   if (
@@ -947,6 +1006,7 @@ function onSurfaceUp(env, entry, event) {
   entry.drag = undefined
   if (!drag) return
   if (!currentAttached(entry) || isBusyEntry(entry)) return
+  markFrameActive(entry)
   const point = pointerPoint(event) || { x: drag.x, y: drag.y }
   if (drag.live) {
     sendLiveTouch(env, entry, "up", point)

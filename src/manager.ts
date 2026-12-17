@@ -81,6 +81,7 @@ import {
   parseLaunchPid,
   pickDefaultDevice,
   runCommand,
+  jpegScreenshotToFile,
   screenshotDisplayFor,
   screenshotToFile,
   setClipboard,
@@ -142,6 +143,11 @@ export type Screenshot = {
   width: number
   height: number
   scale: number
+}
+
+export type PreviewFrame = Screenshot & {
+  unchanged?: boolean
+  token?: string
 }
 
 export type TapTarget = {
@@ -282,6 +288,18 @@ export class SimulatorManager {
   private softwareKeyboardVisible?: boolean
   private flow?: { folder: string; step: number }
   private settings: StreamSettings = DEFAULT_STREAM_SETTINGS
+  private previewCache?: {
+    signature: string
+    token: string
+    dataUrl: string
+    width: number
+    height: number
+    scale: number
+    pixelWidth: number
+    pixelHeight: number
+  }
+  private previewRevision = 0
+  private readonly previewInstance = Math.random().toString(36).slice(2, 8)
   private readonly directory = join(tmpdir(), "opencode-ios-simulator")
 
   constructor(private readonly options: SimulatorManagerOptions = {}) {}
@@ -1284,6 +1302,129 @@ export class SimulatorManager {
   captureForTool(): Promise<Screenshot> {
     if (this.androidAttached) return this.androidFrame()
     return this.capture()
+  }
+
+  private previewResponse(
+    signature: string,
+    frame: {
+      dataUrl: string
+      pixelWidth: number
+      pixelHeight: number
+      width: number
+      height: number
+      scale: number
+    },
+    previous?: string,
+  ): PreviewFrame {
+    let cache = this.previewCache
+    if (!cache || cache.signature !== signature || cache.dataUrl !== frame.dataUrl) {
+      cache = {
+        ...frame,
+        signature,
+        token: `${this.previewInstance}-${++this.previewRevision}`,
+      }
+      this.previewCache = cache
+    }
+    const base = {
+      path: "",
+      pixelWidth: cache.pixelWidth,
+      pixelHeight: cache.pixelHeight,
+      width: cache.width,
+      height: cache.height,
+      scale: cache.scale,
+      token: cache.token,
+    }
+    if (previous === cache.token) {
+      return { ...base, png: "", unchanged: true }
+    }
+    return { ...base, png: cache.dataUrl }
+  }
+
+  private async helperPreviewJpeg(): Promise<string | undefined> {
+    try {
+      const result = await this.withOptionalHid((helper) => helper.screenshotJpeg())
+      return result?.value
+    } catch (error) {
+      const text = error instanceof Error ? error.message : String(error)
+      // A real device-state failure should fail fast instead of paying the
+      // simctl fallback timeout, otherwise every poll repeats the wait.
+      if (/not\s*booted|shutdown|invalid device state/i.test(text)) throw error
+      return undefined
+    }
+  }
+
+  /**
+   * Screenshot-polled pane frame. Uses the persistent HID helper's
+   * FBSimulatorControl JPEG capture (~25ms) with a simctl JPEG fallback, and
+   * answers `unchanged` for the pane's last token so static screens do not
+   * re-transfer or re-upload megabytes on every poll.
+   */
+  async captureFramePreview(previous?: string): Promise<PreviewFrame> {
+    if (this.androidAttached) {
+      const shot = await this.androidFrame()
+      const dataUrl = shot.png.startsWith("data:")
+        ? shot.png
+        : `data:image/png;base64,${shot.png}`
+      return this.previewResponse(
+        `android:${shot.width}x${shot.height}:${shot.scale}`,
+        { ...shot, dataUrl },
+        previous,
+      )
+    }
+    if (!this.attached) throw new Error("Attach a simulator first.")
+    const device = this.attached.device
+    const udid = device.udid
+    let image: string | undefined
+    if (!isDuoDevice(device)) {
+      image = await this.helperPreviewJpeg()
+    }
+    if (!image) {
+      if (!isDuoDevice(device)) {
+        const current = await getDevice(udid)
+        if (!current?.booted) {
+          throw new Error(
+            `Simulator ${current?.name ?? udid} is not booted. Current state: ${current?.state ?? "unknown"}.`,
+          )
+        }
+      }
+      const path = join(this.directory, `${udid}-preview.jpg`)
+      let screenshotDisplay: string | undefined
+      if (isDuoDevice(device)) {
+        const active = await readActiveDuoDisplay(udid).catch(() => undefined)
+        if (active) {
+          this.syncDuoDisplay(active)
+          screenshotDisplay = String(active.displayId)
+        } else {
+          screenshotDisplay =
+            screenshotDisplayFor(
+              await this.posture()
+                .then((posture) => posture.state)
+                .catch(() => undefined),
+            ) ?? "primary-1"
+        }
+      }
+      await jpegScreenshotToFile(udid, path, screenshotDisplay)
+      const buffer = await readFile(path)
+      if (buffer.length === 0) throw new Error("The screenshot was empty.")
+      image = buffer.toString("base64")
+    }
+    if (!this.attached) throw new Error("Attach a simulator first.")
+    const display = this.attached.display
+    const dataUrl = image.startsWith("data:")
+      ? image
+      : `data:image/jpeg;base64,${image}`
+    return this.previewResponse(
+      `ios:${udid}:${device.deviceTypeIdentifier ?? ""}:${display.width}x${display.height}:${display.scale}`,
+      {
+        dataUrl,
+        width: display.width,
+        height: display.height,
+        scale: display.scale,
+        pixelWidth: Math.round(display.width * display.scale),
+        pixelHeight: Math.round(display.height * display.scale),
+      },
+      previous,
+    )
   }
 
   async deviceOptions(): Promise<{

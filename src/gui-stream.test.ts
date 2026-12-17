@@ -78,6 +78,30 @@ describe("gui/stream image helpers", () => {
     ).toBeNull()
   })
 
+  it("downscales frames through Images.Load options off the UI thread", () => {
+    const calls: Array<{ src: string; opts: any }> = []
+    const Images = {
+      Load(src: string, opts?: any) {
+        calls.push({ src, opts })
+        return { id: 9 }
+      },
+    }
+    expect(
+      stream.decodePngImage(
+        Images,
+        "data:image/jpeg;base64,AAAA",
+        stream.FRAME_MAX_SIZE,
+      ),
+    ).toEqual({ id: 9 })
+    expect(stream.FRAME_MAX_SIZE).toBe(1200)
+    expect(calls).toEqual([
+      {
+        src: "data:image/jpeg;base64,AAAA",
+        opts: { maxSize: 1200 },
+      },
+    ])
+  })
+
   it("releases the previous handle when replacing or clearing", () => {
     const Images = fakeImages()
     const first = stream.decodePngImage(Images, "AAAA")

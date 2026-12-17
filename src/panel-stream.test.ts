@@ -83,20 +83,20 @@ describe("scrollTouchDelta", () => {
     precise: true,
   }
 
-  it("maps a scroll delta to an opposite touch drag", () => {
+  it("maps a scroll delta directly to a touch drag", () => {
     const delta = scrollTouchDelta(event)
     expect(delta).toBeDefined()
     expect(delta!.nx).toBeCloseTo(0.4, 5)
     expect(delta!.ny).toBeCloseTo(0.6, 5)
     expect(delta!.dx).toBeCloseTo(0, 5)
-    expect(delta!.dy).toBeCloseTo(-(30 / 600) * SCROLL_TOUCH_GAIN, 5)
+    expect(delta!.dy).toBeCloseTo((30 / 600) * SCROLL_TOUCH_GAIN, 5)
   })
 
   it("maps horizontal scroll and clamps the pointer point", () => {
     const delta = scrollTouchDelta({ ...event, nx: 2, ny: -1, dx: 60, dy: 0 })
     expect(delta!.nx).toBe(1)
     expect(delta!.ny).toBe(0)
-    expect(delta!.dx).toBeCloseTo(-(60 / 300) * SCROLL_TOUCH_GAIN, 5)
+    expect(delta!.dx).toBeCloseTo((60 / 300) * SCROLL_TOUCH_GAIN, 5)
     expect(delta!.dy).toBe(0)
   })
 

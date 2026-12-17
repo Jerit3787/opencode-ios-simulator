@@ -160,8 +160,9 @@ function shouldSendLiveMove(last, next, minDelta = LIVE_MOVE_MIN_DELTA) {
 
 /**
  * Converts a trackpad/wheel scroll event over a fitted screen into a
- * normalized touch-drag delta. Scrolling content down corresponds to dragging
- * a finger up, so the drag direction is the negative of the scroll delta.
+ * normalized touch-drag delta. The host's scroll delta already carries the
+ * drag direction (scrolling up moves the content/touch up), so it maps
+ * directly onto the synthetic touch movement.
  * @param {any} event
  * @param {number} [gain]
  * @returns {{ nx: number, ny: number, dx: number, dy: number } | undefined}
@@ -183,8 +184,8 @@ function scrollTouchDelta(event, gain = SCROLL_TOUCH_GAIN) {
   return {
     nx: Math.min(1, Math.max(0, event.nx)),
     ny: Math.min(1, Math.max(0, event.ny)),
-    dx: rawX === 0 ? 0 : -((rawX * unitScale) / width) * safeGain,
-    dy: rawY === 0 ? 0 : -((rawY * unitScale) / height) * safeGain,
+    dx: rawX === 0 ? 0 : ((rawX * unitScale) / width) * safeGain,
+    dy: rawY === 0 ? 0 : ((rawY * unitScale) / height) * safeGain,
   }
 }
 

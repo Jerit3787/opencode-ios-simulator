@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- The iOS pane now streams live video again through OpenCode's native
+  `ui.video` player using an HLS endpoint from `src/stream.ts`. The Swift
+  stream helper gained `--keyframe` (one-second keyframes for HLS), ffmpeg
+  remuxes each live stream with a silent AAC track (AVPlayer stalls on
+  video-only live HLS), and `state()` exposes `streamHlsUrl` alongside the
+  existing H.264/fMP4 URLs. Taps, swipes, and live touch are routed through a
+  `ui.box` drag wrapper around the video. When video is unavailable or fails,
+  the screenshot `frame` RPC fallback preloads each decoded image and swaps it
+  in only after it finishes loading, removing the placeholder flash/flicker
+  between frames.
 - Migrated the Desktop GUI to OpenCode 2.6.0's Psychoscript GUI plugin
   format: `gui/plugin.toml` (id `ios-simulator`, contract `1.15`,
   `capabilities = ["server-write"]`) and CommonJS `gui/*.js` modules using
@@ -10,12 +20,13 @@
   TSX GUI components and their DOM tests; `@opencode/plugin` is bumped to
   `2.6.0` and `exports["./gui-experimental"]` now points at
   `./gui/plugin.toml`.
-- The live pane now mirrors the attached device by polling the screenshot RPC
-  and rendering with `Images.FromEncoded` + `ui.surface` (the 2.6 GUI sandbox
-  has no canvas/WebCodecs). Taps, swipes, live touch down/move/up, device
-  picker popover, Edit/Device/View menus via `Menu.OpenAsync`, notices, busy
-  overlay with Android boot Cancel, dock, zoom, and phone/tablet bezel sizing
-  are preserved with native `ui.*` nodes and semantic tokens.
+- The live pane mirrors the attached device with native `ui.video` where
+  available (iOS HLS) and the screenshot RPC fallback rendered with
+  `Images.Load` + `ui.surface` (the 2.6 GUI sandbox has no canvas/WebCodecs).
+  Taps, swipes, live touch down/move/up, device picker popover, Edit/Device/View
+  menus via `Menu.OpenAsync`, notices, busy overlay with Android boot Cancel,
+  dock, zoom, and phone/tablet bezel sizing are preserved with native `ui.*`
+  nodes and semantic tokens.
 - Add simulator, device lifecycle, mini/popout preview, and screenshot editor
   are now native dialogs opened through `Dialog.Open`. Screenshot annotation
   (pen colours, crop preview/apply, undo/reset, save) is composited by a new

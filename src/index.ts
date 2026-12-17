@@ -10,7 +10,7 @@ import { SimulatorSessionRegistry } from "./session-registry"
 import { simulatorTool } from "./tool"
 
 const SHARED = Symbol.for("opencode-ios-simulator.shared")
-const SHARED_VERSION = 39
+const SHARED_VERSION = 43
 const SETTINGS_KEY = "stream.settings"
 
 type Shared = {

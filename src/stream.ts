@@ -1,7 +1,7 @@
 import { execFile, spawn, type ChildProcess } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import { existsSync } from "node:fs"
-import { readFile, unlink } from "node:fs/promises"
+import { mkdtemp, readFile, rm, unlink } from "node:fs/promises"
 import { createServer, type Server } from "node:http"
 import type { AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
@@ -25,6 +25,33 @@ const sources = new Map<string, Source>([
   ["/stream.h264", { format: "annexb", contentType: "video/h264" }],
   ["/stream.mp4", { format: "fmp4", contentType: "video/mp4" }],
 ])
+
+const HLS_IDLE_MS = 20_000
+const HLS_START_TIMEOUT_MS = 8_000
+const HLS_ASSET = /^(init\.mp4|seg\d{5}\.m4s)$/
+
+/**
+ * Rewrites ffmpeg's relative HLS playlist entries to token-gated loopback URLs
+ * so the native player can fetch the init segment and media segments.
+ */
+export function rewriteHlsPlaylist(
+  text: string,
+  assetUrl: (file: string) => string,
+): string {
+  return text
+    .split(/\r?\n/)
+    .map((line) => {
+      const trimmed = line.trim()
+      if (!trimmed) return line
+      if (trimmed.startsWith("#")) {
+        return line.replace(/URI="([^"]+)"/g, (_match, file: string) => {
+          return `URI="${assetUrl(file)}"`
+        })
+      }
+      return assetUrl(trimmed)
+    })
+    .join("\n")
+}
 
 const execFileAsync = promisify(execFile)
 
@@ -118,12 +145,226 @@ function queryNumber(params: URLSearchParams, key: string): number | undefined {
   return Number(raw)
 }
 
+type LiveHlsOptions = {
+  id: string
+  udid: string
+  settings: StreamSettings
+  onDispose: (stream: LiveHlsStream) => void
+}
+
+/**
+ * One live HLS rendition: the Swift helper produces fragmented H.264 with
+ * one-second keyframes, and ffmpeg copies the video while adding a silent AAC
+ * track (AVPlayer stalls on video-only live HLS). ffmpeg writes an HLS fMP4
+ * playlist and segments into a private temp directory for the local server.
+ */
+class LiveHlsStream {
+  readonly id: string
+  private directory?: string
+  private helper?: ChildProcess
+  private ffmpeg?: ChildProcess
+  private idle?: NodeJS.Timeout
+  private disposed = false
+  private failed = false
+
+  constructor(private readonly options: LiveHlsOptions) {
+    this.id = options.id
+  }
+
+  private touch(): void {
+    if (this.disposed) return
+    if (this.idle) clearTimeout(this.idle)
+    this.idle = setTimeout(() => this.dispose(), HLS_IDLE_MS)
+    this.idle.unref?.()
+  }
+
+  start(): void {
+    this.touch()
+    void this.spawn()
+  }
+
+  private async spawn(): Promise<void> {
+    let directory: string
+    try {
+      directory = await mkdtemp(join(tmpdir(), "opencode-ios-hls-"))
+    } catch {
+      this.failed = true
+      return
+    }
+    if (this.disposed) {
+      void rm(directory, { recursive: true, force: true }).catch(() => undefined)
+      return
+    }
+    this.directory = directory
+
+    const { udid, settings } = this.options
+    try {
+      const helper = spawn(
+        streamHelperPath,
+        [
+          "--udid",
+          udid,
+          "--fps",
+          "60",
+          "--scale",
+          String(settings.scale),
+          "--bitrate",
+          String(settings.bitrate),
+          "--format",
+          "fmp4",
+          "--keyframe",
+          "1",
+        ],
+        {
+          stdio: ["ignore", "pipe", "pipe"],
+          env: nativeEnvironment(),
+        },
+      )
+      const ffmpeg = spawn(
+        ffmpegPath,
+        [
+          "-hide_banner",
+          "-loglevel",
+          "error",
+          "-fflags",
+          "+genpts",
+          "-analyzeduration",
+          "0",
+          "-probesize",
+          "32768",
+          "-i",
+          "pipe:0",
+          "-f",
+          "lavfi",
+          "-i",
+          "anullsrc=r=48000:cl=stereo",
+          "-map",
+          "0:v:0",
+          "-map",
+          "1:a:0",
+          "-c:v",
+          "copy",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "32k",
+          "-f",
+          "hls",
+          "-hls_time",
+          "1",
+          "-hls_list_size",
+          "6",
+          "-hls_segment_type",
+          "fmp4",
+          "-hls_fmp4_init_filename",
+          "init.mp4",
+          "-hls_flags",
+          "independent_segments+delete_segments",
+          "-hls_segment_filename",
+          join(directory, "seg%05d.m4s"),
+          join(directory, "live.m3u8"),
+        ],
+        { stdio: ["pipe", "ignore", "pipe"] },
+      )
+      this.helper = helper
+      this.ffmpeg = ffmpeg
+
+      helper.stderr.on("data", () => undefined)
+      ffmpeg.stderr.on("data", () => undefined)
+      helper.stdout.on("error", () => undefined)
+      helper.stdout.pipe(ffmpeg.stdin)
+      ffmpeg.stdin.on("error", () => undefined)
+
+      helper.on("error", () => {
+        if (!this.disposed) this.failed = true
+      })
+      ffmpeg.on("error", () => {
+        if (!this.disposed) this.failed = true
+      })
+      helper.on("exit", () => {
+        if (this.disposed) return
+        this.failed = true
+        try {
+          ffmpeg.stdin.end()
+        } catch {
+          // Already closed.
+        }
+      })
+      ffmpeg.on("exit", () => {
+        if (!this.disposed) this.failed = true
+      })
+    } catch {
+      this.failed = true
+    }
+  }
+
+  async playlist(assetUrl: (file: string) => string): Promise<string | undefined> {
+    this.touch()
+    const deadline = Date.now() + HLS_START_TIMEOUT_MS
+    while (!this.disposed && !this.failed) {
+      const directory = this.directory
+      if (directory) {
+        try {
+          const text = await readFile(join(directory, "live.m3u8"), "utf8")
+          if (text.includes("#EXTINF")) return rewriteHlsPlaylist(text, assetUrl)
+        } catch {
+          // Not written yet.
+        }
+      }
+      if (Date.now() >= deadline) return undefined
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+    return undefined
+  }
+
+  async asset(file: string): Promise<Buffer | undefined> {
+    if (this.disposed || !this.directory || !HLS_ASSET.test(file)) return undefined
+    this.touch()
+    try {
+      return await readFile(join(this.directory, file))
+    } catch {
+      return undefined
+    }
+  }
+
+  dispose(): void {
+    if (this.disposed) return
+    this.disposed = true
+    if (this.idle) {
+      clearTimeout(this.idle)
+      this.idle = undefined
+    }
+    for (const child of [this.helper, this.ffmpeg]) {
+      if (!child) continue
+      try {
+        child.kill("SIGKILL")
+      } catch {
+        // Already gone.
+      }
+    }
+    this.helper = undefined
+    this.ffmpeg = undefined
+    const directory = this.directory
+    this.directory = undefined
+    if (directory) {
+      void rm(directory, { recursive: true, force: true }).catch(() => undefined)
+    }
+    try {
+      this.options.onDispose(this)
+    } catch {
+      // The owner may already be disposing.
+    }
+  }
+}
+
 export class SimulatorStream {
   private readonly server: Server
   private readonly token = randomUUID()
   private port = 0
   private listening?: Promise<void>
   private children = new Set<ChildProcess>()
+  private hlsStreams = new Map<string, LiveHlsStream>()
+  private hlsById = new Map<string, LiveHlsStream>()
 
   constructor() {
     this.server = createServer((request, response) => this.handle(request, response))
@@ -171,6 +412,20 @@ export class SimulatorStream {
     return this.address("/stream.mp4", udid, epoch, settings, display, screen)
   }
 
+  /**
+   * Live HLS playlist for native video players (AVPlayer): fragmented MP4
+   * segments with one-second keyframes and a silent AAC track.
+   */
+  hlsUrl(
+    udid: string,
+    epoch: number,
+    settings: StreamSettings,
+    display?: number,
+    screen?: ScreenStreamInfo,
+  ): string {
+    return this.address("/stream.m3u8", udid, epoch, settings, display, screen)
+  }
+
   private address(
     path: string,
     udid: string,
@@ -213,6 +468,14 @@ export class SimulatorStream {
     }
 
     const url = new URL(request.url ?? "/", "http://127.0.0.1")
+    if (url.pathname === "/stream.m3u8") {
+      void this.handleHlsPlaylist(response, url)
+      return
+    }
+    if (url.pathname === "/stream-hls") {
+      void this.handleHlsAsset(response, url)
+      return
+    }
     const source = sources.get(url.pathname)
     if (!source) {
       response.writeHead(404)
@@ -579,7 +842,111 @@ export class SimulatorStream {
     })
   }
 
+  private async handleHlsPlaylist(
+    response: import("node:http").ServerResponse,
+    url: URL,
+  ): Promise<void> {
+    if (url.searchParams.get("token") !== this.token) {
+      response.writeHead(403)
+      response.end()
+      return
+    }
+    const udid = url.searchParams.get("udid")
+    if (!udid) {
+      response.writeHead(400)
+      response.end()
+      return
+    }
+    if (url.searchParams.get("display") !== null) {
+      response.writeHead(400)
+      response.end("HLS is only available for the primary display")
+      return
+    }
+    const settings = streamSettingsFromQuery(url.searchParams)
+    const canonical = Array.from(url.searchParams.entries())
+      .filter(([key]) => key !== "token")
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([key, value]) => `${key}=${value}`)
+      .join("&")
+
+    let stream = this.hlsStreams.get(canonical)
+    if (!stream) {
+      const id = randomUUID()
+      const created = new LiveHlsStream({
+        id,
+        udid,
+        settings,
+        onDispose: (disposed) => {
+          if (this.hlsStreams.get(canonical) === disposed) {
+            this.hlsStreams.delete(canonical)
+          }
+          if (this.hlsById.get(id) === disposed) this.hlsById.delete(id)
+        },
+      })
+      this.hlsStreams.set(canonical, created)
+      this.hlsById.set(id, created)
+      created.start()
+      stream = created
+    }
+    const id = stream.id
+    const base = `http://127.0.0.1:${this.port}`
+    const playlist = await stream.playlist((file) => {
+      return `${base}/stream-hls?token=${encodeURIComponent(this.token)}&sid=${encodeURIComponent(id)}&file=${encodeURIComponent(file)}`
+    })
+    if (response.destroyed) return
+    if (!playlist) {
+      response.writeHead(503, { "Content-Type": "text/plain", "Cache-Control": "no-store" })
+      response.end("The HLS stream is not ready")
+      return
+    }
+    response.writeHead(200, {
+      "Content-Type": "application/vnd.apple.mpegurl",
+      "Cache-Control": "no-store",
+    })
+    response.end(playlist)
+  }
+
+  private async handleHlsAsset(
+    response: import("node:http").ServerResponse,
+    url: URL,
+  ): Promise<void> {
+    if (url.searchParams.get("token") !== this.token) {
+      response.writeHead(403)
+      response.end()
+      return
+    }
+    const id = url.searchParams.get("sid")
+    const file = url.searchParams.get("file")
+    if (!id || !file) {
+      response.writeHead(400)
+      response.end()
+      return
+    }
+    const stream = this.hlsById.get(id)
+    if (!stream) {
+      response.writeHead(404)
+      response.end()
+      return
+    }
+    const data = await stream.asset(file)
+    if (!data) {
+      response.writeHead(404)
+      response.end()
+      return
+    }
+    if (response.destroyed) return
+    response.writeHead(200, {
+      "Content-Type": file === "init.mp4" ? "video/mp4" : "video/iso.segment",
+      "Content-Length": String(data.length),
+      "Cache-Control": "no-store",
+    })
+    response.end(data)
+  }
+
   dispose(): void {
+    for (const stream of Array.from(this.hlsStreams.values())) stream.dispose()
+    this.hlsStreams.clear()
+    this.hlsById.clear()
     for (const child of this.children) {
       try {
         child.kill("SIGKILL")

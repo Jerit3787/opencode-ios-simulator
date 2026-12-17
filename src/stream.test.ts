@@ -3,6 +3,7 @@ import { DEFAULT_STREAM_SETTINGS } from "./settings"
 import {
   AccessUnitFramer,
   SimulatorStream,
+  rewriteHlsPlaylist,
   streamSettingsFromQuery,
 } from "./stream"
 
@@ -100,5 +101,46 @@ describe("SimulatorStream URLs", () => {
     expect(url.pathname).toBe("/stream.mp4")
     expect(url.searchParams.get("scale")).toBe("0.25")
     expect(url.searchParams.get("bitrate")).toBe("2000000")
+  })
+
+  it("builds the live HLS URL with settings", () => {
+    const stream = new SimulatorStream()
+    const url = new URL(
+      stream.hlsUrl("UDID", 9, {
+        scale: 0.5,
+        bitrate: 4_000_000,
+        androidWidth: 540,
+        macClipboard: true,
+      }),
+    )
+    expect(url.pathname).toBe("/stream.m3u8")
+    expect(url.searchParams.get("udid")).toBe("UDID")
+    expect(url.searchParams.get("e")).toBe("9")
+    expect(url.searchParams.get("scale")).toBe("0.5")
+    expect(url.searchParams.get("bitrate")).toBe("4000000")
+  })
+})
+
+describe("rewriteHlsPlaylist", () => {
+  it("rewrites init and segment URIs while keeping playlist tags", () => {
+    const input = [
+      "#EXTM3U",
+      "#EXT-X-VERSION:7",
+      '#EXT-X-MAP:URI="init.mp4"',
+      "#EXTINF:1.000,",
+      "seg00001.m4s",
+      "",
+    ].join("\n")
+    const asset = (file: string) => `http://127.0.0.1:9/asset?file=${file}`
+    expect(rewriteHlsPlaylist(input, asset)).toBe(
+      [
+        "#EXTM3U",
+        "#EXT-X-VERSION:7",
+        '#EXT-X-MAP:URI="http://127.0.0.1:9/asset?file=init.mp4"',
+        "#EXTINF:1.000,",
+        "http://127.0.0.1:9/asset?file=seg00001.m4s",
+        "",
+      ].join("\n"),
+    )
   })
 })

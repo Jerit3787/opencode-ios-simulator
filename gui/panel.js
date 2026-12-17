@@ -41,6 +41,9 @@ const {
   supportsRotation,
 } = panelStream
 
+const VIDEO_STREAM_GRACE_MS = 4000
+const FRAME_READY_POLL_SECONDS = 0.02
+
 const MENU_BUTTON_STYLE = Object.freeze({
   variant: "ghost-muted",
   size: "small",
@@ -139,12 +142,104 @@ function cancelHandle(handle) {
   }
 }
 
+function videoFailed(env, entry) {
+  if (!entry || !entry.videoUrl || typeof env.Images?.VideoFailed !== "function") return false
+  try {
+    return !!env.Images.VideoFailed(entry.videoUrl)
+  } catch {
+    return false
+  }
+}
+
+function videoUsable(env, entry) {
+  if (!entry || !entry.videoUrl) return false
+  if (entry.videoFailedUrl === entry.videoUrl) return false
+  return !videoFailed(env, entry)
+}
+
+function videoStreaming(env, entry) {
+  if (!videoUsable(env, entry)) return false
+  return Date.now() - (entry.videoStartedAt || 0) >= VIDEO_STREAM_GRACE_MS
+}
+
+function syncVideo(entry, next) {
+  if (!entry) return
+  const attached = next && next.attached
+  const url =
+    attached && attached.kind === "ios" && typeof next.streamHlsUrl === "string"
+      ? next.streamHlsUrl
+      : undefined
+  if (!url) {
+    entry.videoUrl = undefined
+    entry.videoFailedUrl = undefined
+    entry.videoStartedAt = 0
+    return
+  }
+  if (entry.videoUrl === url) return
+  entry.videoUrl = url
+  entry.videoFailedUrl = undefined
+  entry.videoStartedAt = Date.now()
+}
+
+function clearPendingFrame(env, entry) {
+  if (!entry) return
+  if (entry.pendingFrameTimer) {
+    cancelHandle(entry.pendingFrameTimer)
+    entry.pendingFrameTimer = null
+  }
+  const pending = entry.pendingFrameImage
+  entry.pendingFrameImage = undefined
+  entry.pendingFramePng = undefined
+  entry.pendingFrameWidth = undefined
+  entry.pendingFrameHeight = undefined
+  if (pending) stream.replaceImage(env.Images, pending, null)
+}
+
+function promotePendingFrame(env, entry) {
+  if (!entry || entry.closed || env.disposed || !entry.pendingFrameImage) return
+  const pending = entry.pendingFrameImage
+  const status = stream.imageStatus(env.Images, pending)
+  if (status === "loading") {
+    if (!entry.pendingFrameTimer) {
+      entry.pendingFrameTimer = task.delay(FRAME_READY_POLL_SECONDS, () => {
+        entry.pendingFrameTimer = null
+        promotePendingFrame(env, entry)
+      })
+    }
+    return
+  }
+  if (status === "failed") {
+    clearPendingFrame(env, entry)
+    return
+  }
+  const previous = entry.frameImage
+  entry.frameImage = pending
+  entry.framePng = entry.pendingFramePng
+  entry.frameWidth = entry.pendingFrameWidth
+  entry.frameHeight = entry.pendingFrameHeight
+  entry.pendingFrameImage = undefined
+  entry.pendingFramePng = undefined
+  entry.pendingFrameWidth = undefined
+  entry.pendingFrameHeight = undefined
+  if (entry.pendingFrameTimer) {
+    cancelHandle(entry.pendingFrameTimer)
+    entry.pendingFrameTimer = null
+  }
+  if (previous && previous !== pending) stream.replaceImage(env.Images, previous, null)
+  markFrameActive(entry)
+  env.redraw()
+}
+
 function clearFrame(env, entry) {
   if (!entry) return
   if (entry.frameTimer) {
     cancelHandle(entry.frameTimer)
     entry.frameTimer = null
   }
+  entry.videoUrl = undefined
+  entry.videoFailedUrl = undefined
+  entry.videoStartedAt = 0
+  clearPendingFrame(env, entry)
   const previous = entry.frameImage
   entry.frameImage = undefined
   if (previous) stream.replaceImage(env.Images, previous, null)
@@ -192,6 +287,7 @@ function applyState(env, entry, next) {
   if (next.attached && next.attached.kind !== "ios") {
     entry.deviceOptions = undefined
   }
+  syncVideo(entry, next)
   return true
 }
 
@@ -279,6 +375,7 @@ async function loadFrame(env, entry) {
   if (!entry || entry.closed || env.disposed || entry.fetchingFrame) return
   const state = entry.state
   if (!state || !state.attached || state.busy) return
+  if (videoStreaming(env, entry)) return
   entry.fetchingFrame = true
   try {
     const shot = await rpcFor(env, entry)("frame", {
@@ -304,7 +401,7 @@ async function loadFrame(env, entry) {
       return
     }
     if (typeof shot.png !== "string" || shot.png.length === 0) return
-    if (shot.png !== entry.framePng) {
+    if (shot.png !== entry.framePng && shot.png !== entry.pendingFramePng) {
       const image = stream.decodePngImage(
         env.Images,
         shot.png,
@@ -319,14 +416,34 @@ async function loadFrame(env, entry) {
         }
         return
       }
-      const previous = entry.frameImage
-      entry.frameImage = image
-      stream.replaceImage(env.Images, previous, image)
-      entry.framePng = shot.png
-      entry.frameWidth = shot.width
-      entry.frameHeight = shot.height
-      entry.frameActiveUntil = Date.now() + FRAME_FAST_WINDOW_MS
-      changed = true
+      const currentStatus = stream.imageStatus(env.Images, entry.frameImage)
+      if (!entry.frameImage || currentStatus === "failed") {
+        clearPendingFrame(env, entry)
+        const previous = entry.frameImage
+        entry.frameImage = image
+        stream.replaceImage(env.Images, previous, image)
+        entry.framePng = shot.png
+        entry.frameWidth = shot.width
+        entry.frameHeight = shot.height
+        entry.frameActiveUntil = Date.now() + FRAME_FAST_WINDOW_MS
+        changed = true
+      } else {
+        // Keep the current frame on screen until the next one finishes
+        // decoding so replacing images never flashes the placeholder.
+        const previousPending = entry.pendingFrameImage
+        if (previousPending && entry.pendingFrameTimer) {
+          cancelHandle(entry.pendingFrameTimer)
+          entry.pendingFrameTimer = null
+        }
+        if (previousPending && previousPending !== image) {
+          stream.replaceImage(env.Images, previousPending, null)
+        }
+        entry.pendingFrameImage = image
+        entry.pendingFramePng = shot.png
+        entry.pendingFrameWidth = shot.width
+        entry.pendingFrameHeight = shot.height
+        promotePendingFrame(env, entry)
+      }
     }
     if (typeof shot.token === "string") entry.frameToken = shot.token
     if (entry.frameError) {
@@ -376,12 +493,18 @@ function startPanel(env, entry) {
       tick += 1
       if (!entry.active) continue
       if (tick % STATE_POLL_TICKS === 0) void refreshState(env, entry)
+      if (entry.videoUrl && entry.videoFailedUrl !== entry.videoUrl && videoFailed(env, entry)) {
+        entry.videoFailedUrl = entry.videoUrl
+        markFrameActive(entry)
+        env.redraw()
+      }
       const now = Date.now()
       const interval =
         (now < (entry.frameActiveUntil || 0)
           ? FRAME_POLL_SECONDS
           : FRAME_SLOW_POLL_SECONDS) * 1000
       if (
+        !videoStreaming(env, entry) &&
         stream.shouldFetchFrame(entry) &&
         now >= (entry.frameRetryAt || 0) &&
         now - (entry.frameFetchedAt || 0) >= interval
@@ -818,6 +941,7 @@ function openScreenshotEditor(env, entry) {
       if (shot.png !== entry.framePng) {
         const image = stream.decodePngImage(env.Images, shot.png)
         if (image) {
+          clearPendingFrame(env, entry)
           const previous = entry.frameImage
           entry.frameImage = image
           stream.replaceImage(env.Images, previous, image)
@@ -1054,6 +1178,32 @@ function onSurfaceUp(env, entry, event) {
     },
     { frameDelay: 40 },
   )
+}
+
+function dragPointerPoint(event) {
+  if (!event || typeof event !== "object") return undefined
+  if (typeof event.fx !== "number" || typeof event.fy !== "number") return undefined
+  return {
+    x: Math.min(1, Math.max(0, event.fx)),
+    y: Math.min(1, Math.max(0, event.fy)),
+  }
+}
+
+function onVideoDrag(env, entry, event) {
+  if (!event || typeof event !== "object") return
+  const point = dragPointerPoint(event)
+  if (event.phase === "up" && event.cancelled) {
+    const drag = entry.drag
+    entry.drag = undefined
+    if (!drag) return
+    if (drag.live) sendLiveTouch(env, entry, "up", { x: drag.x, y: drag.y })
+    return
+  }
+  if (!point) return
+  const synthetic = { nx: point.x, ny: point.y, inside: true, button: "left" }
+  if (event.phase === "down") onSurfaceDown(env, entry, synthetic)
+  else if (event.phase === "move") onSurfaceMove(env, entry, synthetic)
+  else if (event.phase === "up") onSurfaceUp(env, entry, synthetic)
 }
 
 function appearanceLabel(entry) {
@@ -1677,12 +1827,15 @@ function buildBezel(env, entry, props, display, attached, busy, zoom, ratio, tab
         }
       })()
     : "none"
+  const liveVideo = !!videoUsable(env, entry)
   const hasFrame = !!entry.framePng && frameStatus !== "failed"
-  const placeholder = showsScreenPlaceholder({
-    hasFrame,
-    live: false,
-    painted: false,
-  })
+  const placeholder =
+    !liveVideo &&
+    showsScreenPlaceholder({
+      hasFrame,
+      live: false,
+      painted: false,
+    })
   const screenChildren = []
   if (placeholder) {
     screenChildren.push(
@@ -1702,24 +1855,51 @@ function buildBezel(env, entry, props, display, attached, busy, zoom, ratio, tab
       ),
     )
   }
-  screenChildren.push(
-    ui.surface({
-      key: "sim-surface",
-      image: entry.frameImage,
-      w: "full",
-      h: "full",
-      fit: "contain",
-      placeholder: "bg-weak",
-      label: `${attached.name} screen`,
-      onPointerDown: canAct
-        ? (event) => onSurfaceDown(env, entry, event)
-        : undefined,
-      onPointerMove: canAct
-        ? (event) => onSurfaceMove(env, entry, event)
-        : undefined,
-      onPointerUp: canAct ? (event) => onSurfaceUp(env, entry, event) : undefined,
-    }),
-  )
+  if (liveVideo) {
+    screenChildren.push(
+      ui.box(
+        {
+          key: "sim-video-wrap",
+          w: "full",
+          h: "full",
+          label: `${attached.name} screen`,
+          onDrag: canAct ? (event) => onVideoDrag(env, entry, event) : undefined,
+        },
+        [
+          ui.video({
+            key: "sim-video",
+            src: entry.videoUrl,
+            w: "full",
+            h: "full",
+            fit: "contain",
+            radius: chrome.screenRadius,
+            muted: true,
+            loop: true,
+            playing: true,
+          }),
+        ],
+      ),
+    )
+  } else {
+    screenChildren.push(
+      ui.surface({
+        key: "sim-surface",
+        image: entry.frameImage,
+        w: "full",
+        h: "full",
+        fit: "contain",
+        placeholder: "bg-weak",
+        label: `${attached.name} screen`,
+        onPointerDown: canAct
+          ? (event) => onSurfaceDown(env, entry, event)
+          : undefined,
+        onPointerMove: canAct
+          ? (event) => onSurfaceMove(env, entry, event)
+          : undefined,
+        onPointerUp: canAct ? (event) => onSurfaceUp(env, entry, event) : undefined,
+      }),
+    )
+  }
   if (busy) screenChildren.push(buildBusyOverlay(env, entry))
   return ui.box(
     {
@@ -2146,6 +2326,7 @@ function buildPanel(env, view, props, entry) {
 
 function panelVersion(env, entry, props, view) {
   const status = stream.imageStatus(env.Images, entry.frameImage)
+  const video = entry.videoUrl ? `${videoFailed(env, entry) ? "failed" : "active"}` : "none"
   const w = props && typeof props.width === "number" ? props.width : 0
   const h = props && typeof props.height === "number" ? props.height : 0
   const active = props && props.active ? 1 : 0
@@ -2153,7 +2334,7 @@ function panelVersion(env, entry, props, view) {
   return memoVersion(
     env,
     view,
-    `${w}x${h}:${active}:${placement}:${status}`,
+    `${w}x${h}:${active}:${placement}:${status}:${video}`,
   )
 }
 

@@ -473,6 +473,13 @@ export class SimulatorManager {
               this.duoDisplayId,
               this.duoScreen,
             ),
+            streamHlsUrl: this.stream.hlsUrl(
+              this.attached.device.udid,
+              this.streamEpoch,
+              this.settings,
+              this.duoDisplayId,
+              this.duoScreen,
+            ),
           }
         : {}),
       ...(this.attached?.display ? { display: this.attached.display } : {}),

@@ -107,6 +107,7 @@ export const StateSchema = Schema.Struct({
   settings: StreamSettingsSchema,
   streamUrl: Schema.optional(Schema.String),
   streamFallbackUrl: Schema.optional(Schema.String),
+  streamHlsUrl: Schema.optional(Schema.String),
   actor: Schema.optional(Schema.Union([Schema.Literal("agent"), Schema.Literal("human")])),
   action: Schema.optional(Schema.String),
   error: Schema.optional(Schema.String),

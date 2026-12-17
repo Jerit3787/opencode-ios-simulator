@@ -36,13 +36,14 @@ struct StreamHelper {
     static func main() async {
         let args = CommandLine.arguments
         guard let udid = argument("--udid", in: args) else {
-            fputs("usage: ios-sim-stream --udid <udid> [--fps 30] [--scale 0.5] [--bitrate 4000000] [--format annexb|fmp4]\n", stderr)
+            fputs("usage: ios-sim-stream --udid <udid> [--fps 30] [--scale 0.5] [--bitrate 4000000] [--keyframe 30] [--format annexb|fmp4]\n", stderr)
             exit(2)
         }
         let fps = Double(argument("--fps", in: args) ?? "30") ?? 30
         let scale = min(max(Double(argument("--scale", in: args) ?? "0.5") ?? 0.5, 0.25), 1)
         let bitrate = min(max(Double(argument("--bitrate", in: args) ?? "4000000") ?? 4_000_000, 1_000_000), 12_000_000)
         let format = argument("--format", in: args) ?? "annexb"
+        let keyFrameSeconds = max(1, Double(argument("--keyframe", in: args) ?? "30") ?? 30)
         let transport: FBVideoStreamTransport = format == "fmp4" ? .fmp4 : .annexB
 
         do {
@@ -63,7 +64,7 @@ struct StreamHelper {
                 framesPerSecond: NSNumber(value: fps),
                 rateControl: FBVideoStreamRateControl.bitrate(NSNumber(value: bitrate)),
                 scaleFactor: NSNumber(value: scale),
-                keyFrameRate: NSNumber(value: 30)
+                keyFrameRate: NSNumber(value: keyFrameSeconds)
             )
             fputs("simulator ready\n", stderr)
             let stream = try await simulator.createStream(configuration: video)

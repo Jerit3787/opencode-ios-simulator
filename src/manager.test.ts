@@ -251,8 +251,11 @@ describe("SimulatorManager settings", () => {
     }
 
     const before = manager.state().streamUrl
+    const beforeHls = manager.state().streamHlsUrl
     const unchanged = await manager.setSettings(0.5, 4_000_000)
     expect(unchanged.streamUrl).toBe(before)
+    expect(unchanged.streamHlsUrl).toBe(beforeHls)
+    expect(beforeHls).toContain("/stream.m3u8")
 
     const next = await manager.setSettings(0.75, 6_000_000)
     expect(before).toContain("scale=0.5")
@@ -260,6 +263,9 @@ describe("SimulatorManager settings", () => {
     expect(next.streamUrl).toContain("scale=0.75")
     expect(next.streamUrl).toContain("bitrate=6000000")
     expect(next.streamUrl).not.toBe(before)
+    expect(next.streamHlsUrl).toContain("scale=0.75")
+    expect(next.streamHlsUrl).toContain("bitrate=6000000")
+    expect(next.streamHlsUrl).not.toBe(beforeHls)
   })
 })
 

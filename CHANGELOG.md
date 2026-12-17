@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.1 (2026-12-18)
+
+- Fixed trackpad/wheel scrolling glitching when a fast swipe slowed down:
+  horizontal scrolls no longer lift and re-anchor mid-drag, which made iOS
+  paging snap back partway through and start a second drag, and instead rest
+  the virtual finger at the edge like a real swipe. Vertical drags start and
+  re-anchor near the opposite safe side so each drag spans most of the screen
+  while staying clear of edge system gestures and fixed nav/tab bars.
+
 ## 0.2.0 (2026-12-18)
 
 - Restored low display latency for the iOS pane with a raw RGBA surface

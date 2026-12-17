@@ -1,7 +1,7 @@
 #:schema ../node_modules/@opencode/plugin/gui-experimental/plugin.schema.json
 id = "ios-simulator"
 name = "iOS Simulator"
-version = "0.2.0"
+version = "0.2.1"
 contract = "1.15"
 description = "A live iOS Simulator and Android emulator pane shared by you and the agent"
 entry = "init.js"

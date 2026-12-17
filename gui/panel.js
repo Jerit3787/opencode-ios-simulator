@@ -35,8 +35,7 @@ const {
   pointerGesture,
   pointerPoint,
   sameStreamDevice,
-  SCROLL_TOUCH_MAX,
-  SCROLL_TOUCH_MIN,
+  planScrollTouch,
   screenChrome,
   scrollTouchDelta,
   shouldSendLiveMove,
@@ -1281,10 +1280,6 @@ function sendLiveTouch(env, entry, phase, point) {
   })
 }
 
-function clampScrollPoint(value) {
-  return Math.min(SCROLL_TOUCH_MAX, Math.max(SCROLL_TOUCH_MIN, value))
-}
-
 function liftScrollTouch(env, entry, send) {
   const state = entry && entry.scrollTouch
   if (!state) return
@@ -1298,8 +1293,9 @@ function liftScrollTouch(env, entry, send) {
 /**
  * Trackpad/wheel scrolling over the screen drives a continuous touch drag:
  * down on the first scroll event, moved by each delta (with momentum events
- * keeping the drag alive), then lifted after a short idle gap or when the
- * pointer hits an edge and re-anchors.
+ * keeping the drag alive), then lifted after a short idle gap. Vertical drags
+ * lift and re-anchor near the opposite safe side when they reach an edge;
+ * horizontal drags rest at the edge so paged views do not snap back mid-scroll.
  */
 function onSurfaceScroll(env, entry, event) {
   if (!entry || entry.closed || env.disposed) return
@@ -1309,41 +1305,13 @@ function onSurfaceScroll(env, entry, event) {
   const delta = scrollTouchDelta(event)
   if (!delta) return
   markFrameActive(entry)
-  let state = entry.scrollTouch
-  if (!state) {
-    const x = clampScrollPoint(delta.nx)
-    const y = clampScrollPoint(delta.ny)
-    state = entry.scrollTouch = { x, y, timer: null }
-    sendLiveTouch(env, entry, "down", { x, y })
+  const previous = entry.scrollTouch
+  const plan = planScrollTouch(previous, delta)
+  if (previous && previous.timer) cancelHandle(previous.timer)
+  const state = (entry.scrollTouch = { x: plan.x, y: plan.y, timer: null })
+  for (const touch of plan.events) {
+    sendLiveTouch(env, entry, touch.phase, { x: touch.x, y: touch.y })
   }
-  let remainingX = delta.dx
-  let remainingY = delta.dy
-  for (let step = 0; step < 4; step += 1) {
-    if (Math.abs(remainingX) < 1e-6 && Math.abs(remainingY) < 1e-6) break
-    const clampedX = clampScrollPoint(state.x + remainingX)
-    const clampedY = clampScrollPoint(state.y + remainingY)
-    const usedX = clampedX - state.x
-    const usedY = clampedY - state.y
-    remainingX -= usedX
-    remainingY -= usedY
-    if (Math.abs(usedX) > 1e-6 || Math.abs(usedY) > 1e-6) {
-      state.x = clampedX
-      state.y = clampedY
-      sendLiveTouch(env, entry, "move", { x: state.x, y: state.y })
-    }
-    if (Math.abs(remainingX) < 1e-6 && Math.abs(remainingY) < 1e-6) break
-    // The drag reached an edge: lift and re-anchor on the opposite side so a
-    // long scroll keeps moving instead of sticking to the edge.
-    sendLiveTouch(env, entry, "up", { x: state.x, y: state.y })
-    state.x = clampScrollPoint(
-      remainingX > 0 ? 0.35 : remainingX < 0 ? 0.65 : state.x,
-    )
-    state.y = clampScrollPoint(
-      remainingY > 0 ? 0.35 : remainingY < 0 ? 0.65 : state.y,
-    )
-    sendLiveTouch(env, entry, "down", { x: state.x, y: state.y })
-  }
-  if (state.timer) cancelHandle(state.timer)
   state.timer = task.delay(SCROLL_IDLE_LIFT_SECONDS, () => {
     const current = entry.scrollTouch
     if (!current) return

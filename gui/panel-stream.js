@@ -138,6 +138,13 @@ const SCROLL_TOUCH_GAIN = 1
 const SCROLL_WHEEL_LINE_SCALE = 12
 const SCROLL_TOUCH_MIN = 0.03
 const SCROLL_TOUCH_MAX = 0.97
+// Re-anchor and start drags away from screen edges: iOS treats edge starts as
+// system gestures (back swipe, Home indicator, Control Center) and paged views
+// need more than half a screen of drag before a lift commits to the next page.
+// Staying inside a fifth of the screen also keeps initial touches off fixed
+// navigation and tab bars.
+const SCROLL_ANCHOR_MIN = 0.2
+const SCROLL_ANCHOR_MAX = 0.8
 
 /**
  * @param {{ x: number, y: number }} start
@@ -190,6 +197,84 @@ function scrollTouchDelta(event, gain = SCROLL_TOUCH_GAIN) {
 }
 
 /**
+ * @param {number} value
+ */
+function clampScrollPoint(value) {
+  return Math.min(SCROLL_TOUCH_MAX, Math.max(SCROLL_TOUCH_MIN, value))
+}
+
+/**
+ * Picks where a contact starts on one axis. Moving along an axis starts near
+ * the side it is moving away from so a single drag covers most of the screen
+ * before it needs to lift; the stationary axis stays near the pointer inside
+ * the safe area.
+ * @param {number} position
+ * @param {number} direction
+ */
+function scrollAnchor(position, direction) {
+  if (direction > 0) return SCROLL_ANCHOR_MIN
+  if (direction < 0) return SCROLL_ANCHOR_MAX
+  return Math.min(SCROLL_ANCHOR_MAX, Math.max(SCROLL_ANCHOR_MIN, position))
+}
+
+/**
+ * Plans the synthetic touches for one normalized scroll delta.
+ *
+ * Trackpad scrolling is continuous but a finger contact is not: a touch has to
+ * stay inside the screen. Vertical lists keep scrolling by lifting at an edge
+ * and re-anchoring on the opposite safe side; starting each drag near the side
+ * it moves away from makes each contact cover most of the screen before it
+ * lifts. Horizontal surfaces are usually paged: lifting at the edge mid-scroll
+ * would end the page drag and snap back before the next drag begins, so a
+ * horizontal virtual finger simply stops at the edge like a real thumb swipe
+ * and the next trackpad gesture starts fresh.
+ *
+ * @param {{ x: number, y: number } | undefined} state
+ * @param {{ nx: number, ny: number, dx: number, dy: number }} delta
+ * @returns {{
+ *   x: number,
+ *   y: number,
+ *   events: Array<{ phase: "down" | "move" | "up", x: number, y: number }>,
+ * }}
+ */
+function planScrollTouch(state, delta) {
+  let x = state ? state.x : scrollAnchor(delta.nx, delta.dx)
+  let y = state ? state.y : scrollAnchor(delta.ny, delta.dy)
+  /** @type {Array<{ phase: "down" | "move" | "up", x: number, y: number }>} */
+  const events = []
+  if (!state) events.push({ phase: "down", x, y })
+  let remainingX = delta.dx
+  let remainingY = delta.dy
+  for (let step = 0; step < 4; step += 1) {
+    if (Math.abs(remainingX) < 1e-6 && Math.abs(remainingY) < 1e-6) break
+    const clampedX = clampScrollPoint(x + remainingX)
+    const clampedY = clampScrollPoint(y + remainingY)
+    const usedX = clampedX - x
+    const usedY = clampedY - y
+    remainingX -= usedX
+    remainingY -= usedY
+    if (Math.abs(usedX) > 1e-6 || Math.abs(usedY) > 1e-6) {
+      x = clampedX
+      y = clampedY
+      events.push({ phase: "move", x, y })
+    }
+    // Horizontal surfaces are usually paged. A lift mid-drag makes iOS snap
+    // back to a page and loses the drag; let the virtual finger rest at the
+    // edge instead of re-anchoring until the next gesture.
+    remainingX = 0
+    if (Math.abs(remainingY) < 1e-6) break
+    // The vertical drag reached an edge: lift and re-anchor on the opposite
+    // safe side so the next contact has almost a full screen of travel in the
+    // same direction.
+    events.push({ phase: "up", x, y })
+    y = scrollAnchor(0, remainingY)
+    x = Math.min(SCROLL_ANCHOR_MAX, Math.max(SCROLL_ANCHOR_MIN, x))
+    events.push({ phase: "down", x, y })
+  }
+  return { x, y, events }
+}
+
+/**
  * Turns a ui.surface pointer event into a normalized point, or undefined when
  * it falls outside the fitted image content rect.
  * @param {any} event
@@ -221,6 +306,8 @@ module.exports = {
   DRAG_MOVE_THRESHOLD,
   DRAG_TAP_THRESHOLD,
   LIVE_MOVE_MIN_DELTA,
+  SCROLL_ANCHOR_MAX,
+  SCROLL_ANCHOR_MIN,
   SCROLL_TOUCH_GAIN,
   SCROLL_TOUCH_MAX,
   SCROLL_TOUCH_MIN,
@@ -230,6 +317,7 @@ module.exports = {
   dragMoved,
   groupDevices,
   isTabletDisplay,
+  planScrollTouch,
   pointerGesture,
   pointerPoint,
   sameStreamDevice,

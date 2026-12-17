@@ -1,7 +1,10 @@
+import { createRequire } from "node:module"
 import { describe, expect, it } from "vitest"
-import { modalKeyAction, nextFocusIndex } from "./focus"
 
-describe("nextFocusIndex", () => {
+const requireGui = createRequire(import.meta.url)
+const { modalKeyAction, nextFocusIndex } = requireGui("../gui/focus.js") as any
+
+describe("nextFocusIndex (gui/focus.js)", () => {
   it("has nowhere to go without focusable elements", () => {
     expect(nextFocusIndex(0, 0, false)).toBe(-1)
     expect(nextFocusIndex(-1, 0, true)).toBe(-1)
@@ -30,7 +33,7 @@ describe("nextFocusIndex", () => {
   })
 })
 
-describe("modalKeyAction", () => {
+describe("modalKeyAction (gui/focus.js)", () => {
   it("closes on Escape unless a submission is in flight", () => {
     expect(modalKeyAction("Escape", false)).toBe("close")
     expect(modalKeyAction("Escape", true)).toBe("block")

@@ -1,0 +1,81 @@
+// Image/frame helpers for the screenshot-polled live pane. Keeps ImageId
+// lifetimes (release old handles once replaced) in one testable place.
+
+const { base64ToBytes } = require("./base64")
+
+/**
+ * Decodes a base64 PNG into a host ImageId, or null when decoding fails.
+ * @param {any} Images
+ * @param {unknown} png
+ */
+function decodePngImage(Images, png) {
+  if (typeof png !== "string" || png.length === 0) return null
+  try {
+    const bytes = base64ToBytes(png)
+    if (bytes.length === 0) return null
+    const image = Images.FromEncoded(bytes)
+    return image || null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * @param {any} Images
+ * @param {any} image
+ */
+function releaseImage(Images, image) {
+  if (!image) return
+  try {
+    Images.Release(image)
+  } catch {
+    // The host may already have evicted the handle.
+  }
+}
+
+/**
+ * Replaces a previous image handle, releasing it when it differs.
+ * @param {any} Images
+ * @param {any} previous
+ * @param {any} next
+ */
+function replaceImage(Images, previous, next) {
+  if (previous && previous !== next) releaseImage(Images, previous)
+  return next || null
+}
+
+/**
+ * @param {any} Images
+ * @param {any} image
+ * @returns {string}
+ */
+function imageStatus(Images, image) {
+  if (!image) return "none"
+  try {
+    const state = Images.State(image)
+    return state && typeof state.status === "string" ? state.status : "none"
+  } catch {
+    return "failed"
+  }
+}
+
+/** @param {any} entry */
+function shouldFetchFrame(entry) {
+  if (!entry || !entry.active || entry.closed || entry.fetchingFrame) return false
+  const state = entry.state
+  return !!(state && state.attached && !state.busy)
+}
+
+/** @param {any} entry */
+function shouldRefreshState(entry) {
+  return !!(entry && entry.active && !entry.closed && !entry.fetchingState)
+}
+
+module.exports = {
+  decodePngImage,
+  imageStatus,
+  releaseImage,
+  replaceImage,
+  shouldFetchFrame,
+  shouldRefreshState,
+}

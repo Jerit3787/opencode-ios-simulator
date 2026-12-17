@@ -8,10 +8,10 @@ A Claude-style Simulator pane for OpenCode Desktop, for iOS simulators and Andro
 
 ## What it does
 
-- **Live device pane** in the session's side region, with a platform-grouped device picker, an Add simulator dialog for iOS and Android, attach/detach, navigation buttons, and screen-size readout. iOS uses an H.264 frame stream decoded with WebCodecs. Android mirrors scrcpy H.264 first, then screenrecord H.264, then the gRPC PNG stream, all decoded to a canvas.
+- **Live device pane** in the session's side region, with a platform-grouped device picker, an Add simulator dialog for iOS and Android, attach/detach, navigation buttons, and screen-size readout. OpenCode 2.6's sandboxed GUI has no canvas/WebCodecs, so the pane polls the server's screenshot RPC and renders each frame through `Images.FromEncoded` and `ui.surface` (about 5–6 fps on both platforms).
 - **Shared control**: a click or drag in the pane becomes a real tap or drag on the device. iOS touches go through Claude's coalesced touch stream; Android touches go through the emulator's `streamInputEvent` gRPC call. The agent uses the same attached device.
 - **Agent tools** with attach, list, restart, rename, erase/delete, screenshot, accessibility inspection, tap, swipe, type, hardware buttons, named keys, rotation, appearance/keyboard/clipboard control, sampled touch paths, launch/build, logs/crash reports, flow capture, and an lldb debugger. Destructive erase/delete calls require `confirm: true`; Android AVDs can be restarted, renamed, wiped, or deleted with `restart`, `rename_avd`, `wipe_avd`, and `delete_avd`.
-- **In-pane screenshot editor** for both iOS and Android: freehand pen with colours, crop, undo/reset, copy to the clipboard, and save the edited PNG without leaving the pane.
+- **In-pane screenshot editor** for both iOS and Android: freehand pen with colours, crop preview and apply, undo/reset, and save the edited PNG without leaving the pane. Strokes and crops are composited by the server's `annotateScreenshot` RPC (PNG decode/encode with `node:zlib`); image clipboard copy is not available in the sandboxed GUI, so the editor saves instead of copying to the clipboard.
 - **Mini view and popout preview**: a floating, screenshot-polled preview with a size toggle and an Open pane action. OpenCode has no native popout-window API, so this uses the app's dialog layer rather than a separate OS window.
 - **Session-scoped devices**: each OpenCode session owns its attached simulator or emulator, stream, HID/touch state, recorder, and launch state. Two sessions can drive different devices concurrently without detaching each other.
 - **iPhone Duo** support: folds, lit-screen screenshots, per-display taps and swipes on both the cover and inner screens, and fold-following recording.
@@ -29,7 +29,7 @@ A Claude-style Simulator pane for OpenCode Desktop, for iOS simulators and Andro
 
   AXe is a separate GPL-3.0 tool; this plugin invokes it and does not bundle it.
 - Android Studio and the Android SDK, with `adb`, `emulator`, `avdmanager`, and `sdkmanager` under `ANDROID_HOME`, `ANDROID_SDK_ROOT`, or `~/Library/Android/sdk`, for Android emulators. The pane lists existing AVDs and can create one from an installed system image in its Add simulator dialog; Android Studio and `android_emulator { action: "create_avd" }` still work. The scrcpy 5.0.1 device server is vendored under `vendor/scrcpy/` (Apache-2.0), so scrcpy does not need to be installed with Homebrew.
-- OpenCode Desktop 2.3.2 or a compatible newer version. The GUI plugin API is experimental.
+- OpenCode Desktop 2.6.0 or a compatible newer version with the Psychoscript GUI plugin API (plugin contract 1.15).
 
 Android emulators must expose a token-authenticated gRPC port. The pane launches stopped AVDs with `-grpc-use-token` so the gRPC port is local and token-authenticated. An emulator started outside the pane can be attached only when it has valid gRPC discovery metadata; otherwise the pane tells you to restart it and never kills it automatically.
 
@@ -46,8 +46,9 @@ Add the plugin to `~/.config/opencode/opencode.jsonc`:
 ```
 
 OpenCode installs the package and its dependencies on reload. The server entry
-is TypeScript; the desktop GUI entry is the committed
-`dist/gui-experimental.cjs`, so there is no build step for normal use. The
+is TypeScript (`src/index.ts`); the Desktop GUI is the CommonJS Psychoscript
+plugin folder `gui/` (`gui/plugin.toml` + `gui/init.js` and local modules),
+loaded directly with no build step or committed bundle. The
 native HID and frame-stream helpers build automatically on the first attach
 (requires Xcode's Swift toolchain and AXe).
 
@@ -60,9 +61,11 @@ npm install
 npm run check
 ```
 
-Point `plugins` at the checkout's absolute path while developing. Run
-`npm run build` (or `npm run watch`) after changing the GUI source.
-`npm run build:hid` builds the native helpers up front.
+Point `plugins` at the checkout's absolute path while developing. The GUI
+modules in `gui/` are plain CommonJS JavaScript and load without a build step;
+run `npm run typecheck` (server + GUI) and `npm test` after changing them, or
+`npm run check` for both. `npm run build:hid` builds the native helpers up
+front.
 
 ## Using the pane
 
@@ -72,7 +75,7 @@ Point `plugins` at the checkout's absolute path while developing. Run
 | Drag on the screen | Swipe from start to end |
 | **Home** / **Lock** | Press the hardware button (iOS) |
 | **Home** / **Back** / **Recents** | Android navigation |
-| **Rotate** | Rotate the device (iPhone Duo and physical devices only) |
+| **Rotate** | Rotate the device |
 | **Restart** | Power-cycle the attached device |
 | **Shut down** | Power off the attached device |
 | **Rename…** | Change an iOS simulator’s display name |
@@ -82,7 +85,7 @@ Point `plugins` at the checkout's absolute path while developing. Run
 | **Delete AVD…** | Remove an Android AVD and everything on it, after confirmation |
 | Device menu | Attach a device, boot a stopped AVD/simulator, or switch platforms |
 | **Add simulator** | Create an iOS simulator or Android AVD from an installed runtime/image; it boots in the background and attaches when ready |
-| **Annotate** | Open the in-pane screenshot editor: pen and colours, crop, undo/reset, copy, and save the edited PNG |
+| **Annotate** | Open the screenshot editor: pen and colours, crop preview/apply, undo/reset, and save the edited PNG |
 | **Mini view** / **Pop out** | Open a floating screenshot preview; toggle its size or jump back to the full pane |
 | **On-screen keyboard** | Hidden by default on attach so focusing a field does not resize the app between the AI’s screenshot and its next tap; `set_keyboard show` restores it |
 | **Detach** | Stop streaming and release the device without shutting it down |
@@ -99,9 +102,9 @@ Android booting is the slow part. The pane leaves quick-boot snapshots enabled: 
 
 Detaching leaves the emulator running, so the next attach is sub-second. Only **Shut down** stops it.
 
-Android video is H.264 when possible. The pane tries scrcpy first, then `screenrecord`, then PNG. Both video backends are change-driven and reuse the same WebCodecs player.
+The server still selects Android video backends (scrcpy H.264 first, then `screenrecord` H.264, then the gRPC PNG stream) and serves the iOS H.264/fMP4 endpoints. The OpenCode 2.6 GUI pane itself has no canvas or WebCodecs, so it mirrors the attached device by polling the screenshot RPC (`Images.FromEncoded` + `ui.surface`) rather than decoding those streams in the pane. On iOS, the server reuses AXe's serve mode (or `simctl`/Rust fallbacks) for screenshots.
 
-Measured on `planner_phone` during a 1.2 s swipe:
+Measured on `planner_phone` during a 1.2 s swipe (server video backends):
 
 | Backend | Width | FPS | Average frame |
 | --- | --- | --- | --- |
@@ -109,11 +112,11 @@ Measured on `planner_phone` during a 1.2 s swipe:
 | screenrecord H.264 | 540 px | ~47 | 7 KB |
 | PNG (fallback) | 540 px | ~7 | 158 KB |
 
-scrcpy 5.0.1 is deterministic and vendored, so there is no separate install step. If scrcpy cannot start, `screenrecord` runs automatically and restarts every ~170 seconds; if both fail, the existing PNG path keeps the pane usable. The active backend appears as `Video:` in the `android_emulator` status and in the pane state.
+scrcpy 5.0.1 is deterministic and vendored, so there is no separate install step. If scrcpy cannot start, `screenrecord` runs automatically and restarts every ~170 seconds; if both fail, the server falls back to the PNG path. The active backend appears as `Video:` in the `android_emulator` status and in the pane state.
 
 ## Stream settings
 
-Open **Settings › Simulator** to change iOS and Android stream quality. iOS resolution ranges from 25% to 100% and bitrate from 2 to 12 Mbps. Android mirror width is 360, 540, 720, or 1080 px; height follows the emulator display. The shared video bitrate also applies to Android H.264. The values persist across sessions and devices, and changing one restarts the live stream in any open pane. **Reset** in each section returns that platform to its defaults. The pane's **View** menu also links to this page.
+Open **Settings › Simulator** to change iOS and Android stream quality. iOS resolution ranges from 25% to 100% and bitrate from 2 to 12 Mbps. Android mirror width is 360, 540, 720, or 1080 px; height follows the emulator display. The shared video bitrate also applies to Android H.264. The values persist across sessions and devices, and changing one restarts the live stream in any open pane. **Reset** in each section returns that platform to its defaults. The pane's **View** menu also links to this page. The Android mirror width also sizes the screenshot frames the 2.6 GUI pane polls.
 
 ## The agent tools
 
@@ -228,10 +231,9 @@ The Simulator pane follows the same compact workflow as Claude's iOS Simulator:
 - **Device** menu: Appearance (Light/Dark), Keyboard (software/hardware),
   Add photos, videos, or files, Slow animations, and Status bar
   (Live / 9:41 / 9:41 full signal and battery).
-- The frame's power and volume pills are clickable. Power toggles the lock
-  button; volume sends Consumer-page volume up/down over the modern dtuhid
-  service (iOS 26+ / Xcode 27). Rotation works on every iOS simulator, not
-  just the iPhone Duo.
+- The Device menu's Home, Lock, Volume up, and Volume down items drive the
+  same HID buttons as the old frame pills. Rotation works on every iOS
+  simulator, not just the iPhone Duo.
 - **Edit** menu: Undo, Redo, Cut, Copy, Paste, Delete, Select all, clipboard
   transfer, and a persisted "Use Mac clipboard when pasting" toggle.
 
@@ -242,13 +244,16 @@ selectors, the action reports the error instead of silently doing nothing.
 ## Development
 
 ```sh
-npm run typecheck
-npm test
-npm run build
+npm install
+npm run check
 npm run build:hid
 ```
 
-The server part lives in `src/index.ts`; the simulator wrappers are `src/simctl.ts` and `src/axe.ts`; the GUI is `src/gui.tsx` and `src/panel.tsx`; the shared RPC contract is `src/rpc.ts`. Android support is under `src/android/`: `adb.ts`, `discovery.ts`, `proto.ts`, `grpc.ts`, `stream.ts`, `manager.ts`, `runtime.ts`, `h264.ts`, `scrcpy-protocol.ts`, `scrcpy.ts`, `screenrecord.ts`, and `video-child.ts`, with the H.264 canvas in `src/android-video-view.tsx`, the PNG canvas in `src/android-view.tsx`, and the tool in `src/android-tool.ts`.
+`npm run check` runs `npm run typecheck` (server TypeScript plus `tsc --noEmit
+-p gui/tsconfig.json` with `checkJs`) and `npm test`. There is no Vite/Solid
+build step: the GUI is plain CommonJS in `gui/`.
+
+The server part lives in `src/index.ts`; the simulator wrappers are `src/simctl.ts` and `src/axe.ts`; the shared RPC contract is `src/rpc.ts` (including `annotateScreenshot`, implemented in `src/annotate.ts`). The GUI plugin lives in `gui/`: `plugin.toml`, `init.js`, `panel.js` (menu bar, device picker popover, live surface, dock), `settings-page.js`, `dialogs.js` with `dialog-add.js`, `dialog-lifecycle.js`, `dialog-preview.js`, `dialog-editor.js`, runtime helpers `state.js`, `stream.js`, `rpc.js`, `errors.js`, `base64.js`, and pure ported modules `panel-stream.js`, `creation.js`, `lifecycle.js`, `focus.js`, `screenshot-editor-model.js`, `settings.js`, plus the dock glyphs in `gui/icons/`. Android support is under `src/android/`: `adb.ts`, `discovery.ts`, `proto.ts`, `grpc.ts`, `stream.ts`, `manager.ts`, `runtime.ts`, `h264.ts`, `scrcpy-protocol.ts`, `scrcpy.ts`, `screenrecord.ts`, and `video-child.ts`, with the tool in `src/android-tool.ts`.
 
 The Rust-native helper migration lives in `native/rust/`. `sim-protocol`, the `opencode-sim-native --protocol-version` handshake, the HID helper, and the Android scrcpy sidecar are implemented. The HID helper has been driven end-to-end through the real TypeScript client on a booted simulator:
 
@@ -270,10 +275,10 @@ IOS_SIM_AX_BIN="$PWD/native/rust/target/universal/release/ios-sim-ax"
 # or: IOS_SIM_AX_BIN=".../opencode-sim-native" IOS_SIM_AX_ARGS=accessibility
 ```
 
-On an iPhone Duo, taps and swipes are delivered to the active panel's own simulator touchscreen, screenshots follow the lit panel, and the live pane preview follows the lit panel through a direct VideoToolbox H.264 stream from its IOSurface (about 58-60 fps). The fragmented-MP4 fallback used by renderers without WebCodecs follows the same panel; ffmpeg is only needed for that fallback.
+On an iPhone Duo, taps and swipes are delivered to the active panel's own simulator touchscreen, and screenshots follow the lit panel. The server still exposes the direct VideoToolbox H.264/fMP4 stream for the lit panel; the 2.6 GUI pane mirrors whatever the screenshot RPC returns (lit panel) rather than decoding the H.264 stream in JavaScript. ffmpeg is only needed for the server's fMP4 fallback.
 
-The iOS screen path follows Claude's simulator pane: `native/stream-helper.swift` streams H.264 whole-NAL access units as length-prefixed frames, `src/stream.ts` serves them on a loopback endpoint, and `src/player.ts` decodes with WebCodecs and paints the newest frame directly onto a canvas. `src/annexb.ts` parses the frames and derives the `avc1.*` codec string from the SPS; an fMP4 `<video>` endpoint remains as a fallback when WebCodecs is unavailable.
+The iOS server screen path follows Claude's simulator pane: `native/stream-helper.swift` streams H.264 whole-NAL access units as length-prefixed frames (or an fMP4 fallback), `src/stream.ts` serves them on a token-gated loopback endpoint, and `src/annexb.ts` parses the frames and derives the `avc1.*` codec string from the SPS. The 2.6 GUI no longer includes a WebCodecs canvas player; it polls the screenshot RPC and renders PNG frames via `Images.FromEncoded`/`ui.surface`.
 
-The Android video path starts scrcpy 5.0.1 with the vendored server and frame metadata, or `adb exec-out screenrecord --output-format=h264`. Both produce Annex-B access units, which are fanned out through the same token-gated localhost HTTP stream and decoded by `H264CanvasPlayer` in `src/android-video-view.tsx`. The manager falls back to the gRPC PNG stream and `createImageBitmap` in `src/android-view.tsx` if both video backends fail. Android input uses the same coalesced `TouchStream` and the emulator's `streamInputEvent` gRPC call. The emulator is launched headless with `-grpc-use-token`; the discovery file's token stays in the server process.
+The Android video backends still start scrcpy 5.0.1 with the vendored server and frame metadata, or `adb exec-out screenrecord --output-format=h264`. Both produce Annex-B access units, which are fanned out through the same token-gated localhost HTTP stream; the manager falls back to the gRPC PNG stream if both video backends fail. The 2.6 GUI pane renders the screenshot RPC result on both platforms instead of decoding those streams in JavaScript. Android input uses the same coalesced `TouchStream` and the emulator's `streamInputEvent` gRPC call. The emulator is launched headless with `-grpc-use-token`; the discovery file's token stays in the server process.
 
 Simulators and emulators are only available on the Mac that runs the OpenCode server. Remote and SSH sessions cannot reach the local devices.

@@ -8,6 +8,15 @@
 - **Related designs:** `01-hid-video.md`, `02-accessibility.md`. This document
   only owns packaging and the Android side.
 
+> **Update (2026-12-17):** The Desktop GUI moved to OpenCode 2.6's Psychoscript
+> GUI plugin format. `exports["./gui-experimental"]` now points at
+> `gui/plugin.toml` and the GUI is plain CommonJS under `gui/` loaded directly
+> (no committed `dist/gui-experimental.cjs`, no Vite/Solid build). The package
+> `files` list includes `gui` instead of `dist`. Where this document mentions
+> the old committed GUI bundle or `src/gui.tsx`/`src/panel.tsx`, treat those as
+> historical packaging notes; the current development checks are `npm run
+> check` (`typecheck` server + GUI, then `test`).
+
 ## Recommendation in one page
 
 1. Add a Cargo workspace at `native/rust/` that produces one macOS multi-call

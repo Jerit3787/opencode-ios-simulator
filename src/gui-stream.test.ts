@@ -1,0 +1,101 @@
+import { createRequire } from "node:module"
+import { describe, expect, it } from "vitest"
+
+const requireGui = createRequire(import.meta.url)
+const stream = requireGui("../gui/stream.js") as any
+
+function fakeImages() {
+  let nextId = 1
+  const images = new Map<number, { status: string }>()
+  const released: number[] = []
+  return {
+    released,
+    images,
+    FromEncoded(bytes: Uint8Array) {
+      if (!bytes || bytes.length === 0) return null
+      const id = nextId++
+      images.set(id, { status: "loading" })
+      return { id }
+    },
+    State(image: any) {
+      return images.get(image.id) || { status: "failed" }
+    },
+    Release(image: any) {
+      released.push(image.id)
+      images.delete(image.id)
+    },
+  }
+}
+
+describe("gui/stream image helpers", () => {
+  it("decodes base64 PNG bytes into an ImageId and handles failures", () => {
+    const Images = fakeImages()
+    const image = stream.decodePngImage(Images, "iVBORw0KGgo=")
+    expect(image).toEqual({ id: 1 })
+    expect(Images.State(image).status).toBe("loading")
+    expect(stream.decodePngImage(Images, "")).toBeNull()
+    expect(stream.decodePngImage(Images, null)).toBeNull()
+    expect(
+      stream.decodePngImage(
+        {
+          FromEncoded() {
+            throw new Error("bad image")
+          },
+        },
+        "AAAA",
+      ),
+    ).toBeNull()
+  })
+
+  it("releases the previous handle when replacing or clearing", () => {
+    const Images = fakeImages()
+    const first = stream.decodePngImage(Images, "AAAA")
+    const second = stream.decodePngImage(Images, "BBBB")
+    expect(stream.replaceImage(Images, first, second)).toBe(second)
+    expect(Images.released).toEqual([1])
+    expect(stream.replaceImage(Images, second, null)).toBeNull()
+    expect(Images.released).toEqual([1, 2])
+    stream.releaseImage(Images, null)
+    expect(Images.released).toEqual([1, 2])
+  })
+
+  it("reports image status defensively", () => {
+    const Images = fakeImages()
+    const image = stream.decodePngImage(Images, "AAAA")
+    expect(stream.imageStatus(Images, null)).toBe("none")
+    expect(stream.imageStatus(Images, image)).toBe("loading")
+    expect(
+      stream.imageStatus(
+        {
+          State() {
+            throw new Error("gone")
+          },
+        },
+        image,
+      ),
+    ).toBe("failed")
+  })
+
+  it("decides when to poll frames and state", () => {
+    const entry = {
+      active: true,
+      closed: false,
+      fetchingFrame: false,
+      fetchingState: false,
+      state: { attached: { id: "dev" }, busy: false },
+    }
+    expect(stream.shouldFetchFrame(entry)).toBe(true)
+    expect(stream.shouldFetchFrame({ ...entry, active: false })).toBe(false)
+    expect(stream.shouldFetchFrame({ ...entry, closed: true })).toBe(false)
+    expect(stream.shouldFetchFrame({ ...entry, fetchingFrame: true })).toBe(false)
+    expect(
+      stream.shouldFetchFrame({ ...entry, state: { ...entry.state, busy: true } }),
+    ).toBe(false)
+    expect(
+      stream.shouldFetchFrame({ ...entry, state: { attached: undefined, busy: false } }),
+    ).toBe(false)
+    expect(stream.shouldRefreshState(entry)).toBe(true)
+    expect(stream.shouldRefreshState({ ...entry, active: false })).toBe(false)
+    expect(stream.shouldRefreshState({ ...entry, fetchingState: true })).toBe(false)
+  })
+})

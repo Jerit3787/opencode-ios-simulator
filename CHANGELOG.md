@@ -2,6 +2,34 @@
 
 ## Unreleased
 
+- Migrated the Desktop GUI to OpenCode 2.6.0's Psychoscript GUI plugin
+  format: `gui/plugin.toml` (id `ios-simulator`, contract `1.15`,
+  `capabilities = ["server-write"]`) and CommonJS `gui/*.js` modules using
+  `@opencode/plugin` `defineWindow` and `@opencode/ui`. Removed the prebuilt
+  `dist/gui-experimental.cjs`, Vite/Solid build config and dependencies, old
+  TSX GUI components and their DOM tests; `@opencode/plugin` is bumped to
+  `2.6.0` and `exports["./gui-experimental"]` now points at
+  `./gui/plugin.toml`.
+- The live pane now mirrors the attached device by polling the screenshot RPC
+  and rendering with `Images.FromEncoded` + `ui.surface` (the 2.6 GUI sandbox
+  has no canvas/WebCodecs). Taps, swipes, live touch down/move/up, device
+  picker popover, Edit/Device/View menus via `Menu.OpenAsync`, notices, busy
+  overlay with Android boot Cancel, dock, zoom, and phone/tablet bezel sizing
+  are preserved with native `ui.*` nodes and semantic tokens.
+- Add simulator, device lifecycle, mini/popout preview, and screenshot editor
+  are now native dialogs opened through `Dialog.Open`. Screenshot annotation
+  (pen colours, crop preview/apply, undo/reset, save) is composited by a new
+  server `annotateScreenshot` RPC using `node:zlib` PNG decode/encode. Image
+  clipboard copy from the old editor is not available in the sandboxed GUI;
+  edited screenshots are saved with `saveScreenshot` instead.
+- Settings page, `Simulator Settings` / `Open Simulator` commands (including
+  `mod+alt+i`), the `session.panel` Simulator menu item, and activity
+  auto-open are preserved using `Server.RpcAsync`/`Server.OnEvent`,
+  `Layout.OpenPanel`/`OpenSettings`, and `Workspace.PickFileAsync`; settings
+  still use the server's `"settings"` session and persist through `ctx.storage`.
+- `npm run check` now runs server + GUI typecheck (`typecheck:gui`) and tests;
+  the old Vite `build` and `watch` scripts were removed (the GUI loads directly
+  from `gui/` with no build step).
 - `ios_simulator` gained `restart`, `rename`, `erase`, and `delete` device
   lifecycle actions. Erase and delete require `confirm: true`; attached
   devices are shut down and detached first.

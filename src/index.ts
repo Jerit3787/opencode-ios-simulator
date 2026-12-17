@@ -2,6 +2,7 @@ import { Plugin } from "@opencode/plugin"
 import { AndroidRuntime } from "./android/runtime"
 import { AndroidTools } from "./android/adb"
 import { androidTool } from "./android-tool"
+import { annotateScreenshot } from "./annotate"
 import { debuggerTool } from "./debugger"
 import { SimulatorManager } from "./manager"
 import { SimulatorRpc, type SimulatorState } from "./rpc"
@@ -154,6 +155,15 @@ export default Plugin.define({
         return manager.human("screenshot", () =>
           manager.saveScreenshot(input.open ?? false, input.png),
         )
+      },
+      annotateScreenshot: async (input) => {
+        // Pure image work: no device lock, so it does not queue behind agent actions.
+        return annotateScreenshot({
+          png: input.png,
+          strokes: input.strokes,
+          crop: input.crop,
+          applyCrop: input.applyCrop,
+        })
       },
       startRecording: async (input) => {
         const manager = await sessionManager(input)

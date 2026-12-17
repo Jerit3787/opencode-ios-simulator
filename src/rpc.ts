@@ -129,6 +129,30 @@ export const SavedFileSchema = Schema.Struct({
   path: Schema.String,
 })
 
+export const EditorPointSchema = Schema.Struct({
+  x: Schema.Number,
+  y: Schema.Number,
+})
+
+export const EditorStrokeSchema = Schema.Struct({
+  color: Schema.String,
+  width: Schema.Number,
+  points: Schema.Array(EditorPointSchema),
+})
+
+export const EditorRectSchema = Schema.Struct({
+  x: Schema.Number,
+  y: Schema.Number,
+  width: Schema.Number,
+  height: Schema.Number,
+})
+
+export const AnnotatedPngSchema = Schema.Struct({
+  png: Schema.String,
+  width: Schema.Number,
+  height: Schema.Number,
+})
+
 export const OkSchema = Schema.Struct({
   ok: Schema.Boolean,
 })
@@ -307,6 +331,17 @@ export const SimulatorRpc = Rpc.define({
         }),
       ),
       output: Schema.toStandardSchemaV1(SavedFileSchema),
+    },
+    annotateScreenshot: {
+      input: Schema.toStandardSchemaV1(
+        sessionInput({
+          png: Schema.String,
+          strokes: Schema.Array(EditorStrokeSchema),
+          crop: Schema.optional(EditorRectSchema),
+          applyCrop: Schema.optional(Schema.Boolean),
+        }),
+      ),
+      output: Schema.toStandardSchemaV1(AnnotatedPngSchema),
     },
     startRecording: {
       input: Schema.toStandardSchemaV1(Empty),

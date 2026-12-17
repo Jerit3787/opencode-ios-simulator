@@ -1,18 +1,25 @@
+import { createRequire } from "node:module"
 import { describe, expect, it } from "vitest"
-import {
+
+const requireGui = createRequire(import.meta.url)
+const {
   bezelMaxWidth,
+  dragMoved,
   groupDevices,
   isTabletDisplay,
+  pointerGesture,
+  pointerPoint,
   sameStreamDevice,
   screenChrome,
   shouldFallbackAndroidPaint,
   shouldFallbackAndroidVideo,
+  shouldSendLiveMove,
   showsScreenPlaceholder,
   supportsRotation,
   toggleDevicePicker,
   togglePaneMenu,
   usesAndroidVideo,
-} from "./panel-stream"
+} = requireGui("../gui/panel-stream.js") as any
 
 describe("sameStreamDevice", () => {
   it("keeps the last frame when the same device restarts its stream", () => {
@@ -85,8 +92,8 @@ describe("groupDevices", () => {
       { kind: "android" as const, booted: false, name: "planner_phone" },
     ]
     const groups = groupDevices(devices, "ios")
-    expect(groups.booted.map((device) => device.name)).toEqual(["iPhone 17"])
-    expect(groups.available.map((device) => device.name)).toEqual(["iPad Air"])
+    expect(groups.booted.map((device: any) => device.name)).toEqual(["iPhone 17"])
+    expect(groups.available.map((device: any) => device.name)).toEqual(["iPad Air"])
   })
 
   it("keeps the platform's order", () => {
@@ -94,10 +101,9 @@ describe("groupDevices", () => {
       { kind: "ios" as const, booted: true, name: "B" },
       { kind: "ios" as const, booted: true, name: "A" },
     ]
-    expect(groupDevices(devices, "ios").booted.map((device) => device.name)).toEqual([
-      "B",
-      "A",
-    ])
+    expect(
+      groupDevices(devices, "ios").booted.map((device: any) => device.name),
+    ).toEqual(["B", "A"])
   })
 })
 
@@ -139,7 +145,7 @@ describe("pane popovers", () => {
 })
 
 describe("supportsRotation", () => {
-  it("enables rotation for Android and iOS Duo devices", () => {
+  it("enables rotation for Android and iOS devices", () => {
     expect(supportsRotation("android", "planner_phone")).toBe(true)
     expect(supportsRotation("ios", "iPhone Duo")).toBe(true)
     expect(supportsRotation("ios", "iPhone 17")).toBe(true)
@@ -181,5 +187,34 @@ describe("showsScreenPlaceholder", () => {
 describe("bezelMaxWidth", () => {
   it("gives tablets more room than phones", () => {
     expect(bezelMaxWidth(true)).toBeGreaterThan(bezelMaxWidth(false))
+  })
+})
+
+describe("pointer helpers", () => {
+  it("reads normalized coordinates and ignores letterbox margins", () => {
+    expect(pointerPoint({ nx: 0.25, ny: 0.5, inside: true })).toEqual({
+      x: 0.25,
+      y: 0.5,
+    })
+    expect(pointerPoint({ nx: 0.5, ny: 0.5, inside: false })).toBeUndefined()
+    expect(pointerPoint({})).toBeUndefined()
+    expect(pointerPoint({ nx: 2, ny: -1 })).toEqual({ x: 1, y: 0 })
+  })
+
+  it("uses separate move and tap thresholds", () => {
+    expect(dragMoved({ x: 0.5, y: 0.5 }, { x: 0.502, y: 0.5 })).toBe(false)
+    expect(dragMoved({ x: 0.5, y: 0.5 }, { x: 0.51, y: 0.5 })).toBe(true)
+    expect(pointerGesture({ x: 0.5, y: 0.5 }, { x: 0.505, y: 0.5 })).toBe("tap")
+    expect(pointerGesture({ x: 0.5, y: 0.5 }, { x: 0.52, y: 0.5 })).toBe("swipe")
+  })
+
+  it("throttles live touch moves by delta", () => {
+    expect(shouldSendLiveMove(undefined, { x: 0.5, y: 0.5 })).toBe(true)
+    expect(
+      shouldSendLiveMove({ x: 0.5, y: 0.5 }, { x: 0.5005, y: 0.5 }),
+    ).toBe(false)
+    expect(
+      shouldSendLiveMove({ x: 0.5, y: 0.5 }, { x: 0.51, y: 0.5 }),
+    ).toBe(true)
   })
 })

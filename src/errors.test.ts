@@ -1,7 +1,10 @@
+import { createRequire } from "node:module"
 import { describe, expect, it } from "vitest"
-import { errorText } from "./errors"
 
-describe("errorText", () => {
+const requireGui = createRequire(import.meta.url)
+const { errorText } = requireGui("../gui/errors.js") as any
+
+describe("errorText (gui/errors.js)", () => {
   it("uses an Error message", () => {
     expect(errorText(new Error("attach failed"))).toBe("attach failed")
   })

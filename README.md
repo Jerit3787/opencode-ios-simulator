@@ -9,7 +9,7 @@ A Claude-style Simulator pane for OpenCode Desktop, for iOS simulators and Andro
 ## What it does
 
 - **Live device pane** in the session's side region, with a platform-grouped device picker, an Add simulator dialog for iOS and Android, attach/detach, navigation buttons, and screen-size readout. On iOS the primary live path is a token-gated loopback WebSocket serving raw RGBA frames into an OpenCode GPU surface (`Images.CreateSurface` + `Images.UpdateRgba`), with taps, drags, and trackpad two-finger/wheel scrolling sent back over the same socket for low-latency touch. If the surface stream is unavailable or fails, the pane falls back to the live HLS stream in the native `ui.video` player. Android and any iOS video failure use the screenshot `frame` RPC (a fast helper JPEG snapshot with `simctl` fallback): frames load off the UI thread through `Images.Load` and replace the displayed image only after decoding, so updates do not flash the placeholder.
-- **Shared control**: a click or drag in the pane becomes a real tap or drag on the device, and two-finger trackpad or wheel scrolling over the screen scrolls the device UI in either direction. iOS touches go through Claude's coalesced touch stream; Android touches go through the emulator's `streamInputEvent` gRPC call. The agent uses the same attached device.
+- **Shared control**: a click or drag in the pane becomes a real tap or drag on the device, and two-finger trackpad or wheel scrolling over the screen scrolls the device UI in either direction. iOS touches go through Claude's coalesced touch stream; Android touches go through the emulator's `streamInputEvent` gRPC call. Click the screen to focus it and type with the hardware keyboard: printable text is batched into `type` RPCs, named keys map to iOS HID usages or Android keycodes, Cmd/Ctrl edit shortcuts match the Edit menu, and `captureKeys` keeps Tab, Escape, and modifier shortcuts on the simulator while it is focused. The agent uses the same attached device.
 - **Agent tools** with attach, list, restart, rename, erase/delete, screenshot, accessibility inspection, tap, swipe, type, hardware buttons, named keys, rotation, appearance/keyboard/clipboard control, sampled touch paths, launch/build, logs/crash reports, flow capture, and an lldb debugger. Destructive erase/delete calls require `confirm: true`; Android AVDs can be restarted, renamed, wiped, or deleted with `restart`, `rename_avd`, `wipe_avd`, and `delete_avd`.
 - **In-pane screenshot editor** for both iOS and Android: freehand pen with colours, crop preview and apply, undo/reset, and save the edited PNG without leaving the pane. Strokes and crops are composited by the server's `annotateScreenshot` RPC (PNG decode/encode with `node:zlib`); image clipboard copy is not available in the sandboxed GUI, so the editor saves instead of copying to the clipboard.
 - **Mini view and popout preview**: a floating, screenshot-polled preview with a size toggle and an Open pane action. OpenCode has no native popout-window API, so this uses the app's dialog layer rather than a separate OS window.
@@ -29,7 +29,7 @@ A Claude-style Simulator pane for OpenCode Desktop, for iOS simulators and Andro
 
   AXe is a separate GPL-3.0 tool; this plugin invokes it and does not bundle it.
 - Android Studio and the Android SDK, with `adb`, `emulator`, `avdmanager`, and `sdkmanager` under `ANDROID_HOME`, `ANDROID_SDK_ROOT`, or `~/Library/Android/sdk`, for Android emulators. The pane lists existing AVDs and can create one from an installed system image in its Add simulator dialog; Android Studio and `android_emulator { action: "create_avd" }` still work. The scrcpy 5.0.1 device server is vendored under `vendor/scrcpy/` (Apache-2.0), so scrcpy does not need to be installed with Homebrew.
-- OpenCode Desktop 2.6.0 or a compatible newer version with the Psychoscript GUI plugin API (plugin contract 1.15). The GUI manifest requests `network` (for the loopback frame/control WebSocket) and `server-write` (for simulator RPCs).
+- OpenCode Desktop 2.6.4 or a compatible newer version with the Psychoscript GUI plugin API (plugin contract 1.22). The GUI manifest requests `network` (for the loopback frame/control WebSocket) and `server-write` (for simulator RPCs).
 
 Android emulators must expose a token-authenticated gRPC port. The pane launches stopped AVDs with `-grpc-use-token` so the gRPC port is local and token-authenticated. An emulator started outside the pane can be attached only when it has valid gRPC discovery metadata; otherwise the pane tells you to restart it and never kills it automatically.
 
@@ -74,6 +74,7 @@ front.
 | Click the screen | Tap at that point |
 | Drag on the screen | Swipe from start to end |
 | Two-finger scroll or wheel | Scroll the device UI (vertical and horizontal) by dragging the touchscreen; lifts after momentum |
+| Type on the focused screen | Send hardware-keyboard text, named keys, and Cmd/Ctrl edit shortcuts to the simulator or emulator |
 | **Home** / **Lock** | Press the hardware button (iOS) |
 | **Home** / **Back** / **Recents** | Android navigation |
 | **Rotate** | Rotate the device |

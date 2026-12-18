@@ -273,7 +273,7 @@ export class RustAx {
     try {
       const hello = (await this.request(
         "hello",
-        { client: "opencode-ios-simulator/0.2.1" },
+        { client: "opencode-ios-simulator/0.3.0" },
         60_000,
       )) as WireMessage
       if (hello.protocol !== RUST_AX_PROTOCOL) {

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.0 (2026-12-19)
+
+- The simulator screen now accepts hardware-keyboard input. Focus the pane
+  and type: printable text is batched into `type` RPCs, named keys (Enter,
+  Backspace, Delete, arrows, Home/End, Page Up/Down, Escape, Tab) map to iOS
+  HID usages or Android keycodes, and Cmd/Ctrl shortcuts for select all, copy,
+  cut, paste, undo, and redo match the Edit menu. Shift is preserved for
+  Shift+Tab and Shift+Arrow keys.
+- Enabled `captureKeys` on the live `ui.surface` so Tab, Escape, and modifier
+  shortcuts reach the simulator while the screen has focus; Cmd+Q and Alt+F4
+  still pass through to the host. Focused surfaces are focusable and keep
+  typing ordered after pending text bursts.
+- Upgraded `@opencode/plugin` to 2.6.4 / GUI contract 1.22 across the package
+  and GUI manifest, with the GUI tsconfig opting out of the new strict setting
+  until the existing CommonJS code is typed.
+
 ## 0.2.1 (2026-12-18)
 
 - Fixed trackpad/wheel scrolling glitching when a fast swipe slowed down:

@@ -7,6 +7,7 @@ const { sessionRpc } = require("./rpc")
 const stream = require("./stream")
 const panelStream = require("./panel-stream")
 const stateHelpers = require("./state")
+const { keyEventCommand } = require("./keyboard")
 
 const {
   FRAME_FAST_WINDOW_MS,
@@ -47,6 +48,7 @@ const VIDEO_STREAM_GRACE_MS = 4000
 const SURFACE_READY_TIMEOUT_SECONDS = 8
 const FRAME_READY_POLL_SECONDS = 0.02
 const SCROLL_IDLE_LIFT_SECONDS = 0.12
+const KEYBOARD_TEXT_FLUSH_SECONDS = 0.015
 
 const MENU_BUTTON_STYLE = Object.freeze({
   variant: "ghost-muted",
@@ -746,6 +748,7 @@ function onClose(env, props) {
     cancelHandle(entry.pollTask)
     entry.pollTask = null
   }
+  clearKeyboard(entry)
   clearFrame(env, entry)
   env.panels.delete(sessionId)
   if (env.activePanelSession === sessionId) env.activePanelSession = null
@@ -759,6 +762,7 @@ function disposeAll(env) {
       cancelHandle(entry.pollTask)
       entry.pollTask = null
     }
+    clearKeyboard(entry)
     clearFrame(env, entry)
     env.panels.delete(sessionId)
   }
@@ -1297,6 +1301,116 @@ function liftScrollTouch(env, entry, send) {
  * lift and re-anchor near the opposite safe side when they reach an edge;
  * horizontal drags rest at the edge so paged views do not snap back mid-scroll.
  */
+function keyboardFor(entry) {
+  if (!entry.keyboard) {
+    entry.keyboard = { text: "", timer: null, queue: [], sending: false }
+  }
+  return entry.keyboard
+}
+
+function clearKeyboard(entry) {
+  const keyboard = entry && entry.keyboard
+  if (!keyboard) return
+  if (keyboard.timer) {
+    cancelHandle(keyboard.timer)
+    keyboard.timer = null
+  }
+  keyboard.text = ""
+  keyboard.queue = []
+}
+
+function flushKeyboardText(env, entry) {
+  const keyboard = entry.keyboard
+  if (!keyboard) return
+  if (keyboard.timer) {
+    cancelHandle(keyboard.timer)
+    keyboard.timer = null
+  }
+  if (!keyboard.text) return
+  const text = keyboard.text
+  keyboard.text = ""
+  keyboard.queue.push({ method: "type", input: { text } })
+  pumpKeyboard(env, entry)
+}
+
+function pumpKeyboard(env, entry) {
+  const keyboard = entry.keyboard
+  if (!keyboard || keyboard.sending || keyboard.queue.length === 0) return
+  if (entry.closed || env.disposed || !currentAttached(entry) || isBusyEntry(entry)) {
+    keyboard.queue = []
+    keyboard.text = ""
+    return
+  }
+  const item = keyboard.queue.shift()
+  keyboard.sending = true
+  markFrameActive(entry)
+  const rpc = rpcFor(env, entry)
+  let pending
+  try {
+    pending = rpc(item.method, item.input)
+  } catch (cause) {
+    keyboard.sending = false
+    setEntryError(env, entry, errorText(cause))
+    return
+  }
+  void Promise.resolve(pending).then(
+    () => {
+      keyboard.sending = false
+      if (entry.closed || env.disposed) return
+      scheduleFrame(env, entry, 30)
+      pumpKeyboard(env, entry)
+    },
+    (cause) => {
+      keyboard.sending = false
+      if (entry.closed || env.disposed) return
+      setEntryError(env, entry, errorText(cause))
+      pumpKeyboard(env, entry)
+    },
+  )
+}
+
+function sendKeyCommand(env, entry, command) {
+  if (!command || !entry || entry.closed || env.disposed) return
+  const keyboard = keyboardFor(entry)
+  if (command.kind === "type") {
+    keyboard.text += command.text
+    if (!keyboard.timer) {
+      keyboard.timer = task.delay(KEYBOARD_TEXT_FLUSH_SECONDS, () => {
+        keyboard.timer = null
+        flushKeyboardText(env, entry)
+      })
+    }
+    return
+  }
+  // Non-text commands stay ordered after any pending text bursts.
+  flushKeyboardText(env, entry)
+  if (command.kind === "key") {
+    keyboard.queue.push({ method: "key", input: { keycode: command.keycode } })
+  } else if (command.kind === "keyCombo") {
+    keyboard.queue.push({
+      method: "keyCombo",
+      input: { modifiers: command.modifiers, keycode: command.keycode },
+    })
+  } else if (command.kind === "paste") {
+    keyboard.queue.push({
+      method: "paste",
+      input: { fromMac: macClipboardEnabled(entry) },
+    })
+  } else {
+    return
+  }
+  pumpKeyboard(env, entry)
+}
+
+function onSurfaceKeyDown(env, entry, event) {
+  if (!entry || entry.closed || env.disposed) return
+  if (!currentAttached(entry) || isBusyEntry(entry)) return
+  const command = keyEventCommand(event, isAndroidEntry(entry) ? "android" : "ios")
+  if (!command) return
+  markFrameActive(entry)
+  sendKeyCommand(env, entry, command)
+}
+
 function onSurfaceScroll(env, entry, event) {
   if (!entry || entry.closed || env.disposed) return
   if (!currentAttached(entry) || isBusyEntry(entry)) return
@@ -2108,6 +2222,9 @@ function buildBezel(env, entry, props, display, attached, busy, zoom, ratio, tab
         radius: chrome.screenRadius,
         placeholder: "bg-base",
         label: `${attached.name} screen`,
+        focusable: true,
+        captureKeys: true,
+        onKeyDown: canAct ? (event) => onSurfaceKeyDown(env, entry, event) : undefined,
         onPointerDown: canAct
           ? (event) => onSurfaceDown(env, entry, event)
           : undefined,
@@ -2153,6 +2270,9 @@ function buildBezel(env, entry, props, display, attached, busy, zoom, ratio, tab
         fit: "contain",
         placeholder: "bg-weak",
         label: `${attached.name} screen`,
+        focusable: true,
+        captureKeys: true,
+        onKeyDown: canAct ? (event) => onSurfaceKeyDown(env, entry, event) : undefined,
         onPointerDown: canAct
           ? (event) => onSurfaceDown(env, entry, event)
           : undefined,

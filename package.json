@@ -53,10 +53,10 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Jerit3787/opencode-ios-simulator.git"
+    "url": "git+https://github.com/openplugins-io/opencode-ios-simulator.git"
   },
-  "homepage": "https://github.com/Jerit3787/opencode-ios-simulator#readme",
+  "homepage": "https://github.com/openplugins-io/opencode-ios-simulator#readme",
   "bugs": {
-    "url": "https://github.com/Jerit3787/opencode-ios-simulator/issues"
+    "url": "https://github.com/openplugins-io/opencode-ios-simulator/issues"
   }
 }

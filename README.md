@@ -41,7 +41,7 @@ Add the plugin to `~/.config/opencode/opencode.jsonc`:
 
 ```jsonc
 {
-  "plugins": ["github:Jerit3787/opencode-ios-simulator"]
+  "plugins": ["github:openplugins-io/opencode-ios-simulator"]
 }
 ```
 
@@ -55,7 +55,7 @@ native HID and frame-stream helpers build automatically on the first attach
 ### Local development
 
 ```sh
-git clone https://github.com/Jerit3787/opencode-ios-simulator.git
+git clone https://github.com/openplugins-io/opencode-ios-simulator.git
 cd opencode-ios-simulator
 npm install
 npm run check

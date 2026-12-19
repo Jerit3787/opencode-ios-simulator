@@ -53,7 +53,7 @@ The package is installed from GitHub through the OpenCode plugin spec:
 ```jsonc
 // ~/.config/opencode/opencode.jsonc
 {
-  "plugins": ["github:Jerit3787/opencode-ios-simulator"]
+  "plugins": ["github:openplugins-io/opencode-ios-simulator"]
 }
 ```
 

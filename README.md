@@ -33,6 +33,16 @@ A Claude-style Simulator pane for OpenCode Desktop, for iOS simulators and Andro
 
 Android emulators must expose a token-authenticated gRPC port. The pane launches stopped AVDs with `-grpc-use-token` so the gRPC port is local and token-authenticated. An emulator started outside the pane can be attached only when it has valid gRPC discovery metadata; otherwise the pane tells you to restart it and never kills it automatically.
 
+## Install from OpenPlugins
+
+Install the OpenPlugins Marketplace plugin in OpenCode Desktop:
+
+```sh
+opencode plugin add github:openplugins-io/opencode-marketplace
+```
+
+Then open **Settings → Marketplace** and install **iOS Simulator** from the seeded `openplugins-io/marketplace` source. You can also install directly with the steps below.
+
 ## Install
 
 ### From GitHub
